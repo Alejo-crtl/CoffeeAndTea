@@ -7,10 +7,10 @@ stock, usuarios y reportes.
 **Stack:** PHP 8.3 · PostgreSQL 18 · HTML/CSS/JS  
 **Estado:** Finalizado — 2026
 
-**Autores:** 
-- Kevin Santiago Vega Pérez  
-- Beimar Alejandro Rocha Suarez
-- Juan José Narvaez Gonzalez
+**Autores:**
+- Kevin Santiago Vega Pérez ([@kevinZP-ai](https://github.com/kevinZP-ai))
+- Beimar Alejandro Rocha Suarez ([@Alejo-crtl](https://github.com/Alejo-crtl))
+- Juan José Narvaez Gonzalez ([@uanjosenarvaezgonzalez9](https://github.com/uanjosenarvaezgonzalez9-ai))
 
 ![Tienda CoffeeAndtea](docs/img/tienda.jpg)
 
