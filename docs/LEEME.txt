@@ -79,19 +79,24 @@ REGLAS IMPORTANTES
 
 ESTRUCTURA
 ----------
-public/              Document root. Solo esta carpeta se publica.
-app/php/lib/         Logica: auth, pedidos, caja, correo, auditoria.
+index.php            Punto de entrada raiz (redirige seguro a public/index.php).
+.htaccess            Defensa en profundidad en raiz para Apache.
+public/              Document root recomendado. Solo esta carpeta se publica.
+app/php/lib/         Logica modular: auth, pedidos, carrito, caja, stock, correo, auditoria.
 app/php/vistas/      Plantillas.
 bin/crear-admin.php  Alta del administrador inicial.
-db/schema.sql        Esquema completo.
+db/schema.sql        Esquema completo (15 tablas, 19 FK, 28 indices).
 db/seed-demo.sql     Datos demo (no usar en produccion).
 db/asignar-imagenes.sql  Asigna fotos a productos existentes.
-db/migraciones/      Migraciones 001-005 (datos, reembolso, tiempos, bloqueo y reportes).
+db/migraciones/      Migraciones 001-006 (datos, reembolso, tiempos, bloqueo, reportes e integridad/seguridad).
 docs/manual.md       Manual de usuario.
 docs/manual-tecnico.md  Manual tecnico (operacion y administracion).
 docs/word/           Los manuales en Word, con capturas.
 qa/                  Plan, casos, RBAC e informe.
-tests/               Pruebas PHP y Playwright.
+tests/               33 pruebas PHP y 39 pruebas Playwright E2E.
+.github/workflows/   Integracion continua (CI) en GitHub Actions.
+SECURITY.md          Politica de seguridad y despliegue.
+CHANGELOG.md         Historial de cambios.
 storage/             Logs (se crea solo; no se entrega).
 
 

@@ -45,14 +45,17 @@ Cinco capas, sin framework ni ORM: el SQL y las transacciones son explícitos.
 del bloque correspondiente y consulta PostgreSQL con PDO.*
 
 ```text
-CoffeeAndtea_Entrega/
-├─ public/                  Document root
+CoffeeAndTea/
+├─ index.php                Punto de entrada raíz (redirige de forma segura a public/index.php)
+├─ .htaccess                Defensa en profundidad en raíz (bloquea carpetas internas en Apache)
+├─ public/                  Document root recomendado
 │  ├─ index.php             Tienda pública
 │  ├─ carrito.php           Carrito
 │  ├─ checkout.php          Checkout
 │  ├─ pedido.php            Consulta pública por código + token
 │  ├─ login.php             Ingreso
 │  ├─ registro.php          Registro de clientes
+│  ├─ verificar-cuenta.php  Verificación por correo para reclamar historial invitado
 │  ├─ recuperar.php         Solicitud de recuperación
 │  ├─ restablecer.php       Cambio con token
 │  ├─ cuenta.php            Historial del cliente
@@ -62,21 +65,25 @@ CoffeeAndtea_Entrega/
 │  ├─ manual.php            Manual por rol
 │  ├─ anexos.php            Documentación descargable
 │  ├─ video.php             Video de presentación
+│  ├─ robots.txt            Directivas de rastreo para rutas internas
 │  ├─ css/, js/, media/     Recursos estáticos
 │  └─ .htaccess             Endurecimiento de Apache
-├─ anexos/                  PAC, SRS, MER, script de BD y log de errores
+├─ .github/workflows/ci.yml Integración continua (PHP 8.3, PostgreSQL, lint, pruebas y contraste)
+├─ anexos/                  PAC, SRS, MER, diagrama Draw.io, script de BD y log de errores
 ├─ app/php/
-│  ├─ lib/                  config, conectarBD, bootstrap, excepciones, auth,
-│  │                        pedidos, reportes, correo, password_reset, cuenta,
-│  │                        auditoría, imágenes, video, anexos, manual_rol
+│  ├─ lib/                  config, config_sistema, conectarBD, bootstrap, excepciones, auth,
+│  │                        pedidos, carrito, caja, stock, admin_servicio, reportes, correo,
+│  │                        password_reset, cuenta, auditoría, imágenes, video, anexos, manual_rol
 │  └─ vistas/               plantilla.php y panel_pedido.php
 ├─ bin/crear-admin.php      Alta del administrador inicial
-├─ db/                      schema.sql, seed-demo.sql y migraciones
-├─ docs/                    Manuales y guías
+├─ db/                      schema.sql, seed-demo.sql y migraciones 001 a 006
+├─ docs/                    Manuales (Markdown y Word) y guías
 ├─ qa/                      Plan, casos, matriz RBAC e informe
 ├─ tests/                   Unitarias, integración y E2E
 ├─ scripts/iniciar.bat      Servidor local de respaldo
 ├─ storage/                 Logs (no se entrega)
+├─ SECURITY.md              Política de seguridad y despliegue
+├─ CHANGELOG.md             Historial de cambios
 └─ .env.example             Plantilla de configuración
 ```
 
@@ -186,32 +193,34 @@ Con Laragon, el document root debe apuntar a `public/` y el host virtual a
 
 ## 4. Base de datos
 
-### 4.1 Las 14 tablas
+### 4.1 Las 15 tablas
 
 | Tabla | Propósito |
 |---|---|
-| `usuario` | Cuentas, roles y estado. |
-| `cliente` | Datos de clientes, vinculables a un usuario. |
+| `usuario` | Cuentas, roles, bloqueo por cuenta y versión de sesión. |
+| `password_reset` | Tokens de recuperación de contraseña. |
+| `verificacion_correo` | Tokens de verificación previa al alta/reclamo de cuenta de invitado (migración `006`). |
+| `cliente` | Datos de clientes, consentimiento y vínculo opcional con un usuario. |
 | `categoria` | Categorías del menú. |
-| `producto` | Catálogo, precio y stock. |
+| `producto` | Catálogo, precio, stock, tiempo de preparación e imagen. |
 | `pedido` | Cabecera del pedido. |
 | `detallepedido` | Líneas con precio histórico congelado. |
-| `pago` | Pagos y reembolsos. |
+| `pago` | Pagos y reembolsos (`monto_reembolsado`). |
 | `caja_sesion` | Turnos de caja. |
 | `movimiento_caja` | Ingresos y egresos. |
 | `movimiento_stock` | Ventas, devoluciones y ajustes. |
 | `pedido_historial_estado` | Historial de estados. |
-| `password_reset` | Tokens de recuperación. |
 | `auditoria` | Eventos sensibles. |
 | `config_sistema` | Configuración de la tienda. |
 
 ### 4.2 Reglas del esquema
 
-- Solo puede existir una caja `ABIERTA` (índice único parcial).
-- El stock no puede ser negativo.
-- El precio del detalle debe ser mayor que cero.
-- El total del pedido se recalcula desde los detalles.
-- Los estados están restringidos por `CHECK`.
+- Solo puede existir una caja `ABIERTA` (índice único parcial `ux_caja_sesion_abierta`).
+- Solo puede existir un pago `CONFIRMADO` por pedido (`ux_pago_pedido_confirmado`).
+- Unicidad insensible a mayúsculas en `usuario.correo`, `cliente.correo` y `categoria.nombre` (**28 índices** en total tras la migración `006`).
+- El stock no puede ser negativo y el precio del detalle debe ser mayor que cero.
+- El total del pedido se recalcula desde los detalles (`trg_total_pedido`).
+- Los estados y roles están restringidos por `CHECK`.
 - Los triggers validan cliente activo, producto activo y stock suficiente.
 
 ### 4.3 Migración desde CoffeeAndTea
@@ -438,9 +447,9 @@ inactiva oculta sus productos de la tienda.
 *Figura 12. Edición de producto: la imagen se ajusta sin recortar y se ve la
 vista previa antes de guardar.*
 
-- Formatos: JPG, PNG o WebP, máximo 2 MB.
-- Al subirla se ajusta **sin recortar**, con un máximo de 1400 px por lado.
-- La tarjeta muestra la foto completa en una proporción de 3:2.
+- Formatos: JPG, PNG o WebP, máximo 2 MB (con generación automática de versión WebP y respaldo JPG).
+- Al subirla se ajusta **sin recortar**, con un máximo de 1400 px por lado y validación de dimensiones máximas antes de decodificar.
+- Tanto la tarjeta de tienda como la vista previa de administración muestran la foto completa (`object-fit: contain`) dentro de un marco 3:2 sobre una copia difuminada de la misma fotografía (`object-fit: cover` + `blur`) sin estilos inline.
 - Para reemplazarla, selecciona otro archivo y guarda; el anterior se elimina si
   ningún otro producto lo usa.
 - Para dejar el producto sin foto, marca **Quitar la imagen actual** y guarda.
@@ -522,17 +531,18 @@ la configuración de la base de datos tiene prioridad.
 
 ## 8. Seguridad
 
-Controles implementados:
+Controles implementados (ver también `SECURITY.md` en la raíz):
 
-- Contraseñas con `password_hash()` (bcrypt).
-- Cookies `HttpOnly`, `SameSite` y `Secure` en producción.
-- Regeneración del ID de sesión al iniciar y al cambiar contraseña.
+- Contraseñas con `password_hash()` (Argon2id/bcrypt) y verificación por correo (`verificar-cuenta.php`, tabla `verificacion_correo`) cuando un registro coincide con pedidos previos de invitado.
+- Cabecera `Content-Security-Policy` estricta (`script-src 'self'; style-src 'self'`, sin scripts ni estilos inline).
+- Cookies `HttpOnly`, `SameSite=Lax`, `use_strict_mode` y `Secure` + HSTS en producción.
+- Regeneración del ID de sesión al iniciar y al cambiar contraseña, y cierre remoto mediante `session_version`.
 - Expiración por inactividad y duración máxima de la sesión.
-- Token CSRF en todos los formularios POST.
+- Token CSRF obligatorio en todos los formularios POST, incluido el cierre de sesión (`logout.php`).
 - Límite de 8 intentos fallidos por cuenta, con bloqueo de 10 minutos persistente en la base.
-- RBAC por página y por acción, validado en el servidor.
-- Validación de stock y de transiciones de estado en el servidor.
-- Auditoría de acciones sensibles.
+- RBAC por página y por acción, validado en el servidor (`APP_ANEXOS_PUBLICOS` controla la descarga pública de anexos en producción).
+- Validación de stock y de transiciones de estado en el servidor, y defensa en profundidad en `.htaccess` de raíz y `public/`.
+- Auditoría de acciones sensibles aislada mediante `SAVEPOINT` para no abortar transacciones válidas.
 
 Recomendaciones:
 
@@ -588,9 +598,10 @@ El paquete de QA está en `qa/`:
 
 - `qa/03-casos-prueba.csv`: 55 casos.
 - `qa/04-matriz-trazabilidad.md`: 50 requisitos funcionales trazados.
-- `qa/07-informe-resultados.md`: resultados.
+- `qa/07-informe-resultados.md`: resultados (`33/33` PHP, `39/39` E2E, `12/12` WCAG).
 - `qa/08-matriz-rbac.md`: permisos por rol.
 - `qa/scripts/preparar-bd.ps1`: recrea la base QA.
+- `.github/workflows/ci.yml`: integración continua automática en PHP 8.3 y PostgreSQL.
 
 ---
 
@@ -668,4 +679,4 @@ Tunnel o Tailscale Funnel. Si la URL cambia, actualiza `APP_BASE_URL`.
 
 ---
 
-*Manual técnico de CoffeeAndtea. Actualizado el 25 de noviembre de 2026.*
+*Manual técnico de CoffeeAndtea. Actualizado el 9 de diciembre de 2026.*

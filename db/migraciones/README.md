@@ -142,3 +142,32 @@ Reemplaza los cinco procedimientos `sp_reporte_*` por versiones con parámetros:
 
 La página de reportes los ejecuta con `app/php/lib/reportes.php`
 (`consultarProcedimiento`), así que dejan de ser código muerto.
+
+---
+
+## 006_integridad_seguridad_indices.sql
+
+Endurece la integridad de datos, la seguridad de registro y el rendimiento de
+consultas de reportes (idempotente para bases existentes):
+
+- Crea la tabla `verificacion_correo` para confirmar la titularidad de un correo
+  con pedidos previos de invitado antes de crear la cuenta y vincular el historial
+  (`public/verificar-cuenta.php`).
+- Agrega `cliente.reclamado_en` y restricciones `CHECK (nombre <> '')` en
+  `cliente` y `producto`.
+- Crea índices únicos insensibles a mayúsculas (`ux_usuario_correo_lower`,
+  `ux_cliente_correo_lower`, `ux_categoria_nombre_lower`).
+- Crea el índice único parcial `ux_pago_pedido_confirmado` para impedir doble
+  pago `CONFIRMADO` sobre el mismo pedido.
+- Agrega índices de búsqueda para verificación de correo
+  (`idx_verificacion_correo_lookup`, `idx_verificacion_correo_email`) y para el
+  rango de fechas de reportes (`idx_pedido_fecha_reporte`), elevando el esquema
+  a **15 tablas, 19 relaciones FK y 28 índices**.
+
+```powershell
+psql -U postgres -h 127.0.0.1 -d CoffeeAndTea `
+  -v ON_ERROR_STOP=1 -f db\migraciones\006_integridad_seguridad_indices.sql
+```
+
+Las instalaciones nuevas ya incluyen todos estos objetos en `db/schema.sql` y
+`anexos/script_bd.sql`.

@@ -514,11 +514,14 @@ Solo existen si se cargó `db/seed-demo.sql`. **No usarlas en producción.**
 - [`docs/LEEME.txt`](docs/LEEME.txt) — inicio rápido en texto plano.
 - [`db/migraciones/README.md`](db/migraciones/README.md) — migración de datos.
 - [`qa/07-informe-resultados.md`](qa/07-informe-resultados.md) — resultados de QA.
-- [`anexos/SRS_CoffeeAndTea_v1.3.docx`](anexos/SRS_CoffeeAndTea_v1.3.docx) — especificación de requisitos.
-- [`anexos/PAC_Plan_Aseguramiento_Calidad_Coffeeandtea_v1.2.docx`](anexos/PAC_Plan_Aseguramiento_Calidad_Coffeeandtea_v1.2.docx) — plan de aseguramiento de calidad.
-- [`anexos/Documentacion_MER_CoffeeAndTea_v1.3.docx`](anexos/Documentacion_MER_CoffeeAndTea_v1.3.docx) — modelo entidad-relación.
-- [`anexos/Diagrama_MER_CoffeeAndTea_v1.3.drawio`](anexos/Diagrama_MER_CoffeeAndTea_v1.3.drawio) — diagrama editable v1.3.
+- [`anexos/SRS_CoffeeAndTea_v1.4.docx`](anexos/SRS_CoffeeAndTea_v1.4.docx) — especificación de requisitos v1.4.
+- [`anexos/PAC_Plan_Aseguramiento_Calidad_Coffeeandtea_v1.3.docx`](anexos/PAC_Plan_Aseguramiento_Calidad_Coffeeandtea_v1.3.docx) — plan de aseguramiento de calidad v1.3.
+- [`anexos/Documentacion_MER_CoffeeAndTea_v1.4.docx`](anexos/Documentacion_MER_CoffeeAndTea_v1.4.docx) — modelo entidad-relación v1.4 (15 tablas, 28 índices).
+- [`anexos/Diagrama_MER_CoffeeAndTea_v1.4.drawio`](anexos/Diagrama_MER_CoffeeAndTea_v1.4.drawio) — diagrama editable v1.4.
+- [`anexos/Log_Errores_Sugerencias_Coffeeandtea_v1.3.docx`](anexos/Log_Errores_Sugerencias_Coffeeandtea_v1.3.docx) — log de errores y sugerencias v1.3.
 - [`anexos/script_bd.sql`](anexos/script_bd.sql) — script de base de datos.
+- [`SECURITY.md`](SECURITY.md) — política de seguridad y despliegue.
+- [`CHANGELOG.md`](CHANGELOG.md) — historial de cambios.
 
 ---
 

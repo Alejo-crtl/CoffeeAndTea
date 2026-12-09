@@ -8,22 +8,25 @@ documentación, anexos y pruebas.
 
 ## Contenido
 
-- `public/`: tienda, gestión, administración, reportes, manuales y anexos.
-- `app/php/`: lógica de autenticación, pedidos, pagos, caja, stock y correo.
-- `anexos/`: PAC, SRS, MER, diagrama, script de base de datos y log de errores.
+- `index.php` y `.htaccess`: punto de entrada seguro en raíz y defensa en profundidad para Apache.
+- `public/`: tienda, gestión, administración, reportes, verificación de cuenta, manuales, anexos y `robots.txt`.
+- `app/php/`: lógica modular de autenticación, pedidos, carrito, pagos, caja, stock, correo y auditoría.
+- `anexos/`: PAC v1.3, SRS v1.4, MER v1.4, diagrama Draw.io v1.4, script de base de datos y log de errores v1.3.
 - `bin/crear-admin.php`: alta del administrador inicial.
-- `db/`: esquema, datos demo y migraciones.
-- `docs/`: manual de usuario y manual técnico, en Markdown y Word.
-- `qa/`: plan, casos, riesgos, RBAC e informe.
+- `db/`: esquema (15 tablas, 19 FK, 28 índices), datos demo y migraciones `001` a `006`.
+- `docs/`: manual de usuario y manual técnico, en Markdown y Word, más guías de instalación.
+- `qa/`: plan, casos, riesgos, RBAC e informe de resultados.
 - `tests/`: pruebas unitarias, integración y E2E.
+- `.github/workflows/ci.yml`, `SECURITY.md`, `CHANGELOG.md`, `ESTANDAR.md` y `.editorconfig`.
 
 ## Resultados
 
 - Casos QA: **55/55**.
-- Pruebas PHP: **15/15**.
-- Pruebas E2E: **34/34** (24 pruebas en 3 perfiles).
+- Pruebas PHP: **33/33** (unitarias e integración en PostgreSQL real).
+- Pruebas E2E: **39/39** (escritorio, móvil 320 px, móvil 390 px, imágenes con fondo difuminado y CSP estricta).
+- Contraste WCAG 2.1 AA: **12/12 pares conformes**.
 - Migración: 6 categorías, 11 clientes, 15 productos, 12 pedidos y 22 detalles.
-- Migraciones aplicadas: 001 a 005 (datos, reembolso, tiempos, bloqueo y reportes).
+- Migraciones aplicadas: `001` a `006` (datos, reembolso, tiempos, bloqueo, reportes e integridad/seguridad/índices).
 
 ## Instalación rápida
 

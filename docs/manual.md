@@ -56,10 +56,11 @@ de pulsar **Agregar**.
 *Figura 1. Menú de la tienda: filtros por categoría, precio, stock y tiempo de
 preparación.*
 
-![Tarjeta de producto con la foto completa, el precio y el botón Agregar](media/capturas/tarjeta-producto.jpg)
+![Tarjeta de producto con la foto completa sobre fondo difuminado, el precio y el botón Agregar](media/capturas/tarjeta-producto.jpg)
 
-*Figura 2. Cada tarjeta muestra la foto completa del producto, su categoría,
-precio, unidades disponibles y el botón **Agregar**.*
+*Figura 2. Cada tarjeta muestra la foto completa del producto sin recorte sobre un
+fondo difuminado de la misma imagen, su categoría, precio, unidades disponibles y
+el botón **Agregar**.*
 
 ### Paso 2. Revisa el carrito
 
@@ -210,6 +211,10 @@ Desde **Ingresar** puedes abrir **Crear cuenta**. Solo necesitas tu nombre, un
 correo, un teléfono opcional y una contraseña. También debes aceptar el
 tratamiento de datos.
 
+Si ese correo ya tiene pedidos realizados como invitado, el sistema enviará un
+enlace de verificación a tu bandeja para confirmar que eres el titular antes de
+activar la cuenta y vincular el historial.
+
 ![Formulario para crear una cuenta](media/capturas/registro.jpg)
 
 *Figura 10. Crear cuenta: nombre, correo, teléfono y contraseña.*
@@ -280,4 +285,4 @@ Para más información, consulta la página de **Privacidad**.
 
 ---
 
-*Manual de usuario de CoffeeAndtea. Actualizado el 25 de noviembre de 2026.*
+*Manual de usuario de CoffeeAndtea. Actualizado el 9 de diciembre de 2026.*

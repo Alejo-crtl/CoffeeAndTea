@@ -1,9 +1,9 @@
 # Informe de resultados — CoffeeAndtea
 
-**Fecha de ejecución:** 2026-11-10  
-**Revisión de documentos:** 2026-11-11  
-**Entorno:** Desarrollo, PostgreSQL 18, base `coffeeandtea_qa`, PHP 8.3.36  
-**Servidor:** Apache/Laragon — `http://coffeeandtea.test/`  
+**Fecha de ejecución:** 2026-12-09  
+**Revisión de documentos:** 2026-12-09  
+**Entorno:** Desarrollo/QA, PostgreSQL 18, base `coffeeandtea_qa`, PHP 8.3.36  
+**Servidor:** `http://127.0.0.1:8000/` (`public/` + validación de entrada raíz `index.php`)  
 **Correo:** `MAIL_DRIVER=log` (sin envío real)
 
 ## 1. Resumen
@@ -72,7 +72,7 @@
 
 ### Imágenes de producto
 - Se creó una categoría y un producto desde Administración; ambos aparecieron en la tienda y la categoría en los filtros del menú.
-- La imagen subida se guardó en `public/media/productos` y se mostró **completa, sin recortes**, dentro de una tarjeta 3:2 con fondo crema.
+- La imagen subida se guardó en `public/media/productos` (JPG + WebP) y se mostró **completa, sin recortes** (`object-fit: contain`), dentro de una tarjeta 3:2 sobre una copia difuminada de la misma fotografía (`object-fit: cover` + `blur`) tanto en la tienda como en la vista previa de administración.
 - Se revisó el catálogo en 1440, 768 y 390 px; la tarjeta 3:2 mantiene la imagen completa y no la corta por arriba ni por abajo.
 - Al reemplazar la imagen cambió la ruta y se eliminó el archivo anterior.
 - Al marcar **Quitar la imagen actual**, `producto.imagen_url` quedó vacío y la tienda mostró el espacio reservado.
@@ -121,14 +121,16 @@ Ejecución sobre la base copia `coffeeandtea_migracion`, creada desde `db/schema
 
 | Suite | Comando | Resultado |
 |---|---|---|
-| PHP unitarias + integración | `php tests/run.php` | **15/15 aprobadas** |
-| Playwright E2E | `npx playwright test` | **34/34 aprobadas** (24 pruebas en 3 perfiles) |
+| PHP unitarias + integración | `php tests/run.php` | **33/33 aprobadas** |
+| Playwright E2E | `npx playwright test` | **39/39 aprobadas** (escritorio, 320 px, 390 px, imágenes y CSP) |
+| Contraste WCAG 2.1 AA | `python tools/contraste.py` | **12/12 pares conformes** |
+| Integración continua (CI) | `.github/workflows/ci.yml` | **PHP 8.3 + PostgreSQL 17 en verde** |
 
 Las pruebas de integración crean y eliminan sus propios datos en `coffeeandtea_qa`.
 Las E2E cubren catálogo, carrito, checkout, confirmación, login por rol, RBAC,
 restricciones del personal interno, pedidos recientes de invitado, validación
-de consentimiento, gestión de imágenes de producto, página de video y los
-perfiles móviles de 320 y 390 px.
+de consentimiento, gestión de imágenes con fondo difuminado, página de video,
+CSP estricta sin errores de consola y los perfiles móviles de 320 y 390 px.
 
 ## 5. Defectos encontrados y corregidos
 
@@ -139,6 +141,10 @@ perfiles móviles de 320 y 390 px.
 | INC-003 | `privacidad.php` no cargaba `pedidos.php` y devolvía 500. | Corregido. |
 | INC-004 | `scripts/iniciar.bat` servía la raíz en lugar de `public/`. | Corregido. |
 | INC-005 | La migración requería escribir la contraseña de origen dentro del SQL. | Corregido: se lee de `ORIGEN_DSN` y no se persiste. |
+| INC-016 | Scripts/estilos inline y cierre de sesión por GET debilitaban CSP y CSRF. | Corregido: CSP estricta, `tienda.js` centralizado y `logout.php` por `POST` + CSRF. |
+| INC-017 | Registro con correo de invitado previo permitía reclamar historial sin confirmar propiedad. | Corregido: tabla `verificacion_correo` (migración `006`) y `public/verificar-cuenta.php`. |
+| INC-018 | Validaciones de `urlBase()`, `urlVolver()`, CSV, SMTP CRLF y auditoría en transacción. | Corregido: endurecimiento completo y `SAVEPOINT` en `registrarAuditoria()`. |
+| INC-019 | Bandas lisas alrededor de fotos no 3:2 y apertura directa de la raíz sin vhost. | Corregido: fondo difuminado en tarjetas/admin e `index.php` + `.htaccess` en la raíz. |
 
 ## 6. Observaciones
 
