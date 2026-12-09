@@ -10,11 +10,18 @@ declare(strict_types=1);
 require_once __DIR__ . '/../app/php/lib/config.php';
 require_once __DIR__ . '/../app/php/lib/anexos.php';
 
+if (!anexosPublicosActivos()) {
+    require_once __DIR__ . '/../app/php/lib/bootstrap.php';
+    requerirRol(ROL_ENCARGADO, ROL_ADMIN);
+}
+
 $id = (string) ($_GET['id'] ?? '');
 $anexos = listaAnexos();
 
 if (!isset($anexos[$id])) {
     http_response_code(404);
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Type: text/plain; charset=UTF-8');
     exit('Anexo no encontrado.');
 }
 
@@ -23,6 +30,8 @@ $ruta = APP_ROOT . '/anexos/' . $anexo['archivo'];
 
 if (!is_file($ruta) || !is_readable($ruta)) {
     http_response_code(404);
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Type: text/plain; charset=UTF-8');
     exit('El archivo no está disponible.');
 }
 

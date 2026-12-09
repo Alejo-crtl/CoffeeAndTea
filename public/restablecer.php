@@ -10,6 +10,10 @@ declare(strict_types=1);
 require_once __DIR__ . '/../app/php/lib/bootstrap.php';
 require_once __DIR__ . '/../app/php/lib/password_reset.php';
 
+if (estaAutenticado()) {
+    redirigir(inicioPorRol());
+}
+
 $token = trim((string) ($_GET['token'] ?? $_POST['token'] ?? ''));
 $reset = buscarResetValido($conn, $token);
 $errores = [];

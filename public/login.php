@@ -30,11 +30,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $destino = $_SESSION['url_destino'] ?? null;
         unset($_SESSION['url_destino']);
-        if (!is_string($destino) || $destino === '' || $destino[0] !== '/' || str_starts_with($destino, '//')) {
+        if (!rutaLocalSegura($destino)) {
             $destino = inicioPorRol();
         }
         flash('exito', 'Bienvenido de nuevo, ' . ($usuario['nombre'] ?? '') . '.');
-        redirigir($destino);
+        redirigir((string) $destino);
     }
     $error = $resultado['error'] ?? 'No se pudo iniciar sesión.';
 }

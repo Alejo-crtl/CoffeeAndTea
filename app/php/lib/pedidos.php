@@ -1,36 +1,25 @@
 <?php
 /**
  * ============================================================
- * BLOQUE B04 · CARRITO Y PEDIDOS
+ * BLOQUE B04 · PEDIDOS, PAGOS Y CANCELACIONES
  * ============================================================
  * Qué hace:
- *   Carrito en sesión, cálculo del tiempo de preparación, creación
- *   y consulta de pedidos, caja, pagos, cancelaciones y stock.
+ *   Fachada compatible que carga configuración, carrito y caja,
+ *   y gestiona el ciclo de vida de pedidos, pagos y cancelaciones.
+ *
+ * Módulos cargados:
+ *   config_sistema.php, carrito.php, caja.php.
  *
  * Funciones principales:
- *   carritoAgregar(), carritoFijar(), crearPedido(), calcularTiempoEstimado(),
- *   obtenerPedidoPublico(), confirmarPago(), abrirCaja(), cerrarCaja(),
- *   cancelarPedido(), avanzarEstadoPedido().
- *
- * Tablas:
- *   producto, pedido, detallepedido, cliente, pago, caja_sesion,
- *   movimiento_caja, movimiento_stock, config_sistema.
- *
- * Páginas que lo usan:
- *   index.php, carrito.php, checkout.php, pedido.php, gestion.php,
- *   reportes.php, admin.php.
- *
- * Reglas clave:
- *   - El stock se valida en el carrito y se descuenta al pagar.
- *   - El precio se congela en detallepedido.precio_unitario.
- *   - El efectivo exige caja abierta.
- *   - La cancelación devuelve stock y calcula el reembolso.
- *
- * Pruebas:
- *   CP-012 a CP-034, CP-044 a CP-047.
+ *   crearPedido(), calcularTiempoEstimado(), obtenerPedidoPublico(),
+ *   confirmarPago(), cancelarPedido(), avanzarEstadoPedido().
  * ============================================================
  */
 declare(strict_types=1);
+
+require_once __DIR__ . '/config_sistema.php';
+require_once __DIR__ . '/carrito.php';
+require_once __DIR__ . '/caja.php';
 
 /** Porcentaje de reembolso cuando el pedido ya entró a preparación. */
 const REEMBOLSO_PARCIAL_PORCENTAJE = 50;
@@ -54,208 +43,6 @@ function porcentajeReembolsoCancelacion(string $estado): int
 function montoReembolsoCancelacion(float $montoPagado, string $estado): float
 {
     return round($montoPagado * porcentajeReembolsoCancelacion($estado) / 100, 2);
-}
-
-/* ------------------------------------------------------------------ */
-/* B01 · Configuración del sistema                                     */
-/* ------------------------------------------------------------------ */
-
-/** Lee un valor de configuración del sistema. */
-function configSistema(PDO $conn, string $clave, ?string $porDefecto = null): ?string
-{
-    try {
-        $stmt = $conn->prepare('SELECT valor FROM config_sistema WHERE clave = :clave LIMIT 1');
-        $stmt->execute([':clave' => $clave]);
-        $valor = $stmt->fetchColumn();
-        return $valor === false ? $porDefecto : (string) $valor;
-    } catch (Throwable $e) {
-        error_log('CoffeeAndtea - configuración: ' . $e->getMessage());
-        return $porDefecto;
-    }
-}
-
-/** Guarda o actualiza un valor de configuración. */
-function guardarConfigSistema(PDO $conn, string $clave, string $valor, ?string $descripcion = null): void
-{
-    $stmt = $conn->prepare(
-        'INSERT INTO config_sistema (clave, valor, descripcion)
-         VALUES (:clave, :valor, :descripcion)
-         ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor,
-             descripcion = COALESCE(EXCLUDED.descripcion, config_sistema.descripcion)'
-    );
-    $stmt->execute([':clave' => $clave, ':valor' => $valor, ':descripcion' => $descripcion]);
-}
-
-/* ------------------------------------------------------------------ */
-/* B04.1 · Carrito                                                     */
-/* ------------------------------------------------------------------ */
-
-/** Devuelve el carrito de la sesión como [id => cantidad]. */
-function carritoCrudo(): array
-{
-    $carrito = $_SESSION['carrito'] ?? [];
-    if (!is_array($carrito)) {
-        return [];
-    }
-    $limpio = [];
-    foreach ($carrito as $id => $cantidad) {
-        $id = (int) $id;
-        $cantidad = (int) $cantidad;
-        if ($id > 0 && $cantidad > 0) {
-            $limpio[$id] = min($cantidad, 99);
-        }
-    }
-    return $limpio;
-}
-
-/** Guarda el carrito en sesión. */
-function carritoGuardar(array $carrito): void
-{
-    $_SESSION['carrito'] = $carrito;
-}
-
-/** Agrega unidades de un producto validando que exista y esté activo. */
-function carritoAgregar(PDO $conn, int $productoId, int $cantidad): void
-{
-    if ($productoId < 1 || $cantidad < 1) {
-        throw new ReglaNegocioException('Cantidad no válida.');
-    }
-    $stmt = $conn->prepare('SELECT stock_actual FROM producto WHERE id = :id AND activo = TRUE LIMIT 1');
-    $stmt->execute([':id' => $productoId]);
-    $stock = $stmt->fetchColumn();
-    if ($stock === false) {
-        throw new ReglaNegocioException('El producto ya no está disponible.');
-    }
-
-    $carrito = carritoCrudo();
-    $nueva = ($carrito[$productoId] ?? 0) + $cantidad;
-    if ($nueva > (int) $stock) {
-        throw new ReglaNegocioException('No hay suficientes unidades disponibles de ese producto.');
-    }
-    $carrito[$productoId] = min($nueva, 99);
-    carritoGuardar($carrito);
-}
-
-/** Fija la cantidad de un producto; 0 lo elimina. */
-function carritoFijar(PDO $conn, int $productoId, int $cantidad): void
-{
-    $carrito = carritoCrudo();
-    if ($cantidad <= 0) {
-        unset($carrito[$productoId]);
-        carritoGuardar($carrito);
-        return;
-    }
-    $stmt = $conn->prepare('SELECT stock_actual FROM producto WHERE id = :id AND activo = TRUE LIMIT 1');
-    $stmt->execute([':id' => $productoId]);
-    $stock = $stmt->fetchColumn();
-    if ($stock === false) {
-        throw new ReglaNegocioException('El producto ya no está disponible.');
-    }
-    if ($cantidad > (int) $stock) {
-        throw new ReglaNegocioException('No hay suficientes unidades disponibles de ese producto.');
-    }
-    $carrito[$productoId] = min($cantidad, 99);
-    carritoGuardar($carrito);
-}
-
-/** Elimina un producto del carrito. */
-function carritoEliminar(int $productoId): void
-{
-    $carrito = carritoCrudo();
-    unset($carrito[$productoId]);
-    carritoGuardar($carrito);
-}
-
-/** Vacía el carrito. */
-function carritoVaciar(): void
-{
-    unset($_SESSION['carrito']);
-}
-
-/**
- * Devuelve las líneas del carrito con datos actuales del producto.
- *
- * @return array{items:array<int,array<string,mixed>>,subtotal:float,unidades:int,ajustes:array<int,string>}
- */
-function carritoDetallado(PDO $conn): array
-{
-    $carrito = carritoCrudo();
-    if (empty($carrito)) {
-        return ['items' => [], 'subtotal' => 0.0, 'unidades' => 0, 'ajustes' => []];
-    }
-
-    $ids = array_keys($carrito);
-    $marcadores = [];
-    $parametros = [];
-    foreach ($ids as $i => $id) {
-        $marcadores[] = ':p' . $i;
-        $parametros[':p' . $i] = $id;
-    }
-
-    $sql = 'SELECT p.id, p.nombre, p.descripcion, p.precio, p.stock_actual, p.tiempo_preparacion_min,
-                   p.unidades_medida, c.nombre AS categoria
-            FROM producto p
-            INNER JOIN categoria c ON c.id = p.categoria_id
-            WHERE p.id IN (' . implode(',', $marcadores) . ') AND p.activo = TRUE AND c.activo = TRUE
-            ORDER BY c.nombre, p.nombre';
-    $stmt = $conn->prepare($sql);
-    $stmt->execute($parametros);
-    $productos = $stmt->fetchAll();
-
-    $items = [];
-    $subtotal = 0.0;
-    $unidades = 0;
-    $ajustes = [];
-    $encontrados = [];
-
-    foreach ($productos as $producto) {
-        $id = (int) $producto['id'];
-        $encontrados[$id] = true;
-        $cantidad = (int) ($carrito[$id] ?? 0);
-        $stock = (int) $producto['stock_actual'];
-        if ($stock < 1) {
-            $ajustes[] = $producto['nombre'] . ' se agotó y se retiró del carrito.';
-            unset($carrito[$id]);
-            continue;
-        }
-        if ($cantidad > $stock) {
-            $ajustes[] = 'Solo quedan ' . $stock . ' unidades de ' . $producto['nombre'] . '.';
-            $cantidad = $stock;
-            $carrito[$id] = $cantidad;
-        }
-        $precio = (float) $producto['precio'];
-        $linea = [
-            'producto_id'       => $id,
-            'nombre'            => (string) $producto['nombre'],
-            'descripcion'       => (string) ($producto['descripcion'] ?? ''),
-            'categoria'         => (string) $producto['categoria'],
-            'precio'            => $precio,
-            'cantidad'          => $cantidad,
-            'stock'             => $stock,
-            'subtotal'          => round($precio * $cantidad, 2),
-            'tiempo_preparacion' => $producto['tiempo_preparacion_min'] !== null
-                ? (int) $producto['tiempo_preparacion_min']
-                : null,
-        ];
-        $items[] = $linea;
-        $subtotal += $linea['subtotal'];
-        $unidades += $cantidad;
-    }
-
-    foreach ($carrito as $id => $cantidad) {
-        if (!isset($encontrados[$id])) {
-            unset($carrito[$id]);
-            $ajustes[] = 'Un producto ya no está disponible y se retiró del carrito.';
-        }
-    }
-    carritoGuardar($carrito);
-
-    return [
-        'items'    => $items,
-        'subtotal' => round($subtotal, 2),
-        'unidades' => $unidades,
-        'ajustes'  => $ajustes,
-    ];
 }
 
 /* ------------------------------------------------------------------ */
@@ -368,7 +155,9 @@ function rangoTiempoPreparacion(PDO $conn): array
 /**
  * Crea un pedido web con precio histórico.
  *
- * @param array{nombre:string,correo:string,telefono:string,observaciones:string,consentimiento:bool} $datos
+ * Impide que un visitante anónimo modifique o asocie pedidos a una cuenta ya registrada.
+ *
+ * @param array{nombre:string,correo:string,telefono:string,observaciones:string,consentimiento:bool,acepta_cancelacion?:bool} $datos
  * @return array{id:int,codigo:string,token:string,tiempo_estimado:int,total:float}
  */
 function crearPedido(PDO $conn, array $datos, ?int $usuarioId = null): array
@@ -422,51 +211,136 @@ function crearPedido(PDO $conn, array $datos, ?int $usuarioId = null): array
 
     $tiempo = calcularTiempoEstimado($conn, $carrito['items']);
     $token = bin2hex(random_bytes(24));
-    $codigo = generarCodigoPedido($conn);
 
     $conn->beginTransaction();
     try {
-        // Cliente: se reutiliza por correo; nunca se duplica.
-        $stmt = $conn->prepare('SELECT id, activo, usuario_id FROM cliente WHERE lower(correo) = :correo FOR UPDATE');
-        $stmt->execute([':correo' => $correo]);
-        $cliente = $stmt->fetch();
+        $codigo = generarCodigoPedido($conn);
 
-        if ($cliente === false) {
-            $stmt = $conn->prepare(
-                'INSERT INTO cliente (nombre, correo, telefono, consentimiento, activo)
-                 VALUES (:nombre, :correo, :telefono, :consentimiento, TRUE)
-                 RETURNING id'
-            );
-            $stmt->execute([
-                ':nombre'         => $nombre,
-                ':correo'         => $correo,
-                ':telefono'       => $telefono !== '' ? $telefono : null,
-                ':consentimiento' => boolSql($consentimiento),
-            ]);
-            $clienteId = (int) $stmt->fetchColumn();
-        } else {
-            if (!esVerdadero($cliente['activo'])) {
-                throw new ReglaNegocioException('No podemos tomar el pedido con este correo. Contacta a la tienda.');
+        if ($usuarioId !== null) {
+            // Siempre usamos el correo real de la cuenta autenticada (nunca se puede suplantar).
+            $stmtUsr = $conn->prepare('SELECT correo, activo FROM usuario WHERE id = :uid LIMIT 1');
+            $stmtUsr->execute([':uid' => $usuarioId]);
+            $usrCuenta = $stmtUsr->fetch();
+            if ($usrCuenta === false || !esVerdadero($usrCuenta['activo'])) {
+                throw new ReglaNegocioException('Tu cuenta no está activa para realizar pedidos.');
             }
-            $clienteId = (int) $cliente['id'];
-            $stmt = $conn->prepare(
-                'UPDATE cliente
-                 SET nombre = :nombre, telefono = :telefono, consentimiento = :consentimiento
-                 WHERE id = :id'
-            );
-            $stmt->execute([
-                ':nombre'         => $nombre,
-                ':telefono'       => $telefono !== '' ? $telefono : null,
-                ':consentimiento' => boolSql($consentimiento),
-                ':id'             => $clienteId,
-            ]);
+            $correo = mb_strtolower((string) $usrCuenta['correo'], 'UTF-8');
 
-            if ($cliente['usuario_id'] === null && $usuarioId !== null) {
+            $stmt = $conn->prepare('SELECT id, activo, usuario_id, correo FROM cliente WHERE usuario_id = :uid FOR UPDATE');
+            $stmt->execute([':uid' => $usuarioId]);
+            $clientePropio = $stmt->fetch();
+
+            if ($clientePropio !== false) {
+                if (!esVerdadero($clientePropio['activo'])) {
+                    throw new ReglaNegocioException('No podemos tomar el pedido con esta cuenta. Contacta a la tienda.');
+                }
+                $clienteId = (int) $clientePropio['id'];
                 $stmt = $conn->prepare(
-                    'UPDATE cliente SET usuario_id = :usuario_id, reclamado_en = CURRENT_TIMESTAMP
-                     WHERE id = :id AND usuario_id IS NULL'
+                    'UPDATE cliente
+                     SET nombre = :nombre, telefono = :telefono, consentimiento = :consentimiento
+                     WHERE id = :id'
                 );
-                $stmt->execute([':usuario_id' => $usuarioId, ':id' => $clienteId]);
+                $stmt->execute([
+                    ':nombre'         => $nombre,
+                    ':telefono'       => $telefono !== '' ? $telefono : null,
+                    ':consentimiento' => boolSql($consentimiento),
+                    ':id'             => $clienteId,
+                ]);
+            } else {
+                $stmt = $conn->prepare('SELECT id, activo, usuario_id FROM cliente WHERE lower(correo) = :correo FOR UPDATE');
+                $stmt->execute([':correo' => $correo]);
+                $cliente = $stmt->fetch();
+                if ($cliente !== false) {
+                    if ($cliente['usuario_id'] !== null && (int) $cliente['usuario_id'] !== $usuarioId) {
+                        throw new ValidacionException(
+                            'Este correo pertenece a otra cuenta registrada.',
+                            ['correo' => 'Este correo pertenece a otra cuenta.']
+                        );
+                    }
+                    if (!esVerdadero($cliente['activo'])) {
+                        throw new ReglaNegocioException('No podemos tomar el pedido con este correo. Contacta a la tienda.');
+                    }
+                    $clienteId = (int) $cliente['id'];
+                    // Vincula el registro del propio correo autenticado para que sus pedidos figuren en Mi cuenta.
+                    $stmt = $conn->prepare(
+                        'UPDATE cliente
+                         SET usuario_id = :uid, reclamado_en = CURRENT_TIMESTAMP,
+                             nombre = :nombre, telefono = :telefono, consentimiento = :consentimiento
+                         WHERE id = :id AND usuario_id IS NULL'
+                    );
+                    $stmt->execute([
+                        ':uid'            => $usuarioId,
+                        ':nombre'         => $nombre,
+                        ':telefono'       => $telefono !== '' ? $telefono : null,
+                        ':consentimiento' => boolSql($consentimiento),
+                        ':id'             => $clienteId,
+                    ]);
+                } else {
+                    $stmt = $conn->prepare(
+                        'INSERT INTO cliente (nombre, correo, telefono, consentimiento, activo, usuario_id, reclamado_en)
+                         VALUES (:nombre, :correo, :telefono, :consentimiento, TRUE, :usuario_id, CURRENT_TIMESTAMP)
+                         RETURNING id'
+                    );
+                    $stmt->execute([
+                        ':nombre'         => $nombre,
+                        ':correo'         => $correo,
+                        ':telefono'       => $telefono !== '' ? $telefono : null,
+                        ':consentimiento' => boolSql($consentimiento),
+                        ':usuario_id'     => $usuarioId,
+                    ]);
+                    $clienteId = (int) $stmt->fetchColumn();
+                }
+            }
+        } else {
+            // Visitante anónimo: impedir usar/sobrescribir el correo de una cuenta registrada.
+            $stmtUsr = $conn->prepare('SELECT id FROM usuario WHERE lower(correo) = :correo LIMIT 1');
+            $stmtUsr->execute([':correo' => $correo]);
+            if ($stmtUsr->fetchColumn() !== false) {
+                throw new ValidacionException(
+                    'Este correo pertenece a una cuenta registrada. Inicia sesión para pedir con este correo.',
+                    ['correo' => 'Este correo pertenece a una cuenta registrada. Inicia sesión para usarlo.']
+                );
+            }
+
+            $stmt = $conn->prepare('SELECT id, activo, usuario_id FROM cliente WHERE lower(correo) = :correo FOR UPDATE');
+            $stmt->execute([':correo' => $correo]);
+            $cliente = $stmt->fetch();
+
+            if ($cliente === false) {
+                $stmt = $conn->prepare(
+                    'INSERT INTO cliente (nombre, correo, telefono, consentimiento, activo)
+                     VALUES (:nombre, :correo, :telefono, :consentimiento, TRUE)
+                     RETURNING id'
+                );
+                $stmt->execute([
+                    ':nombre'         => $nombre,
+                    ':correo'         => $correo,
+                    ':telefono'       => $telefono !== '' ? $telefono : null,
+                    ':consentimiento' => boolSql($consentimiento),
+                ]);
+                $clienteId = (int) $stmt->fetchColumn();
+            } else {
+                if ($cliente['usuario_id'] !== null) {
+                    throw new ValidacionException(
+                        'Este correo pertenece a una cuenta registrada. Inicia sesión para pedir con este correo.',
+                        ['correo' => 'Este correo pertenece a una cuenta registrada. Inicia sesión para usarlo.']
+                    );
+                }
+                if (!esVerdadero($cliente['activo'])) {
+                    throw new ReglaNegocioException('No podemos tomar el pedido con este correo. Contacta a la tienda.');
+                }
+                $clienteId = (int) $cliente['id'];
+                $stmt = $conn->prepare(
+                    'UPDATE cliente
+                     SET nombre = :nombre, telefono = COALESCE(:telefono, telefono), consentimiento = :consentimiento
+                     WHERE id = :id'
+                );
+                $stmt->execute([
+                    ':nombre'         => $nombre,
+                    ':telefono'       => $telefono !== '' ? $telefono : null,
+                    ':consentimiento' => boolSql($consentimiento),
+                    ':id'             => $clienteId,
+                ]);
             }
         }
 
@@ -490,9 +364,9 @@ function crearPedido(PDO $conn, array $datos, ?int $usuarioId = null): array
         );
         foreach ($carrito['items'] as $item) {
             $stmtDetalle->execute([
-                ':id_pedido'      => $pedidoId,
-                ':id_producto'    => (int) $item['producto_id'],
-                ':cantidad'       => (int) $item['cantidad'],
+                ':id_pedido'       => $pedidoId,
+                ':id_producto'     => (int) $item['producto_id'],
+                ':cantidad'        => (int) $item['cantidad'],
                 ':precio_unitario' => number_format((float) $item['precio'], 2, '.', ''),
             ]);
         }
@@ -521,11 +395,11 @@ function crearPedido(PDO $conn, array $datos, ?int $usuarioId = null): array
         carritoVaciar();
 
         return [
-            'id'               => $pedidoId,
-            'codigo'           => $codigo,
-            'token'            => $token,
-            'tiempo_estimado'  => $tiempo,
-            'total'            => $total,
+            'id'              => $pedidoId,
+            'codigo'          => $codigo,
+            'token'           => $token,
+            'tiempo_estimado' => $tiempo,
+            'total'           => $total,
         ];
     } catch (Throwable $e) {
         if ($conn->inTransaction()) {
@@ -699,174 +573,6 @@ function avanzarEstadoPedido(PDO $conn, int $pedidoId, string $nuevoEstado, int 
 }
 
 /* ------------------------------------------------------------------ */
-/* B05 · Caja                                                          */
-/* ------------------------------------------------------------------ */
-
-/** Devuelve la sesión de caja abierta, si existe. */
-function cajaAbierta(PDO $conn): ?array
-{
-    $stmt = $conn->query("SELECT cs.*, u.nombre AS abierto_por_nombre
-                          FROM caja_sesion cs
-                          INNER JOIN usuario u ON u.id = cs.abierto_por
-                          WHERE cs.estado = 'ABIERTA'
-                          ORDER BY cs.id DESC LIMIT 1");
-    $fila = $stmt->fetch();
-    return $fila === false ? null : $fila;
-}
-
-/** Abre una caja con base inicial. */
-function abrirCaja(PDO $conn, int $usuarioId, float $baseInicial): int
-{
-    if ($baseInicial < 0) {
-        throw new ReglaNegocioException('La base inicial no puede ser negativa.');
-    }
-    if (cajaAbierta($conn) !== null) {
-        throw new ReglaNegocioException('Ya hay una caja abierta. Ciérrala antes de abrir otra.');
-    }
-
-    $conn->beginTransaction();
-    try {
-        $stmt = $conn->prepare(
-            'INSERT INTO caja_sesion (abierto_por, base_inicial, estado)
-             VALUES (:usuario_id, :base, \'ABIERTA\') RETURNING id'
-        );
-        $stmt->execute([
-            ':usuario_id' => $usuarioId,
-            ':base'       => number_format($baseInicial, 2, '.', ''),
-        ]);
-        $id = (int) $stmt->fetchColumn();
-        registrarAuditoria($conn, $usuarioId, 'CAJA_ABIERTA', 'caja_sesion', $id, ['base_inicial' => $baseInicial]);
-        $conn->commit();
-        return $id;
-    } catch (Throwable $e) {
-        if ($conn->inTransaction()) {
-            $conn->rollBack();
-        }
-        if ($e instanceof ReglaNegocioException) {
-            throw $e;
-        }
-        error_log('CoffeeAndtea - abrir caja: ' . $e->getMessage());
-        throw new ReglaNegocioException('No se pudo abrir la caja. Verifica que no haya otra abierta.');
-    }
-}
-
-/** Totales de una sesión de caja. */
-function resumenCaja(PDO $conn, int $sesionId): array
-{
-    $stmt = $conn->prepare(
-        "SELECT
-            COALESCE(SUM(CASE WHEN tipo = 'INGRESO' THEN monto ELSE 0 END), 0) AS ingresos,
-            COALESCE(SUM(CASE WHEN tipo = 'EGRESO' THEN monto ELSE 0 END), 0) AS egresos,
-            COUNT(*) AS movimientos
-         FROM movimiento_caja WHERE caja_sesion_id = :id"
-    );
-    $stmt->execute([':id' => $sesionId]);
-    $fila = $stmt->fetch() ?: ['ingresos' => 0, 'egresos' => 0, 'movimientos' => 0];
-
-    $stmt = $conn->prepare('SELECT base_inicial, estado, efectivo_contado, diferencia FROM caja_sesion WHERE id = :id');
-    $stmt->execute([':id' => $sesionId]);
-    $sesion = $stmt->fetch() ?: ['base_inicial' => 0, 'estado' => 'CERRADA', 'efectivo_contado' => null, 'diferencia' => null];
-
-    $esperado = (float) $sesion['base_inicial'] + (float) $fila['ingresos'] - (float) $fila['egresos'];
-
-    return [
-        'base'        => (float) $sesion['base_inicial'],
-        'ingresos'    => (float) $fila['ingresos'],
-        'egresos'     => (float) $fila['egresos'],
-        'esperado'    => round($esperado, 2),
-        'contado'     => $sesion['efectivo_contado'] !== null ? (float) $sesion['efectivo_contado'] : null,
-        'diferencia'  => $sesion['diferencia'] !== null ? (float) $sesion['diferencia'] : null,
-        'movimientos' => (int) $fila['movimientos'],
-        'estado'      => (string) $sesion['estado'],
-    ];
-}
-
-/** Registra un movimiento de caja. */
-function registrarMovimientoCaja(
-    PDO $conn,
-    int $sesionId,
-    string $tipo,
-    float $monto,
-    string $concepto,
-    int $usuarioId,
-    ?string $relatedType = null,
-    ?int $relatedId = null
-): int {
-    if (!in_array($tipo, ['INGRESO', 'EGRESO'], true)) {
-        throw new ReglaNegocioException('Tipo de movimiento de caja no válido.');
-    }
-    if ($monto <= 0) {
-        throw new ReglaNegocioException('El monto debe ser mayor que cero.');
-    }
-    $stmt = $conn->prepare(
-        'INSERT INTO movimiento_caja (caja_sesion_id, tipo, monto, concepto, related_type, related_id, creado_por)
-         VALUES (:sesion, :tipo, :monto, :concepto, :related_type, :related_id, :usuario_id)
-         RETURNING id'
-    );
-    $stmt->execute([
-        ':sesion'       => $sesionId,
-        ':tipo'         => $tipo,
-        ':monto'        => number_format($monto, 2, '.', ''),
-        ':concepto'     => mb_substr($concepto, 0, 255),
-        ':related_type' => $relatedType,
-        ':related_id'   => $relatedId,
-        ':usuario_id'   => $usuarioId,
-    ]);
-    return (int) $stmt->fetchColumn();
-}
-
-/** Cierra la caja y calcula la diferencia contra el efectivo contado. */
-function cerrarCaja(PDO $conn, int $sesionId, int $usuarioId, float $contado): array
-{
-    if ($contado < 0) {
-        throw new ReglaNegocioException('El efectivo contado no puede ser negativo.');
-    }
-    $conn->beginTransaction();
-    try {
-        $stmt = $conn->prepare("SELECT * FROM caja_sesion WHERE id = :id AND estado = 'ABIERTA' FOR UPDATE");
-        $stmt->execute([':id' => $sesionId]);
-        $sesion = $stmt->fetch();
-        if ($sesion === false) {
-            throw new ReglaNegocioException('La caja no está abierta o ya fue cerrada.');
-        }
-
-        $resumen = resumenCaja($conn, $sesionId);
-        $diferencia = round($contado - $resumen['esperado'], 2);
-
-        $stmt = $conn->prepare(
-            "UPDATE caja_sesion
-             SET efectivo_contado = :contado, diferencia = :diferencia,
-                 cerrado_por = :usuario_id, fecha_cierre = CURRENT_TIMESTAMP, estado = 'CERRADA'
-             WHERE id = :id"
-        );
-        $stmt->execute([
-            ':contado'    => number_format($contado, 2, '.', ''),
-            ':diferencia' => number_format($diferencia, 2, '.', ''),
-            ':usuario_id' => $usuarioId,
-            ':id'         => $sesionId,
-        ]);
-
-        registrarAuditoria($conn, $usuarioId, 'CAJA_CERRADA', 'caja_sesion', $sesionId, [
-            'esperado'   => $resumen['esperado'],
-            'contado'    => $contado,
-            'diferencia' => $diferencia,
-        ]);
-        $conn->commit();
-
-        return ['esperado' => $resumen['esperado'], 'contado' => $contado, 'diferencia' => $diferencia];
-    } catch (Throwable $e) {
-        if ($conn->inTransaction()) {
-            $conn->rollBack();
-        }
-        if ($e instanceof ReglaNegocioException) {
-            throw $e;
-        }
-        error_log('CoffeeAndtea - cerrar caja: ' . $e->getMessage());
-        throw new ReglaNegocioException('No se pudo cerrar la caja.');
-    }
-}
-
-/* ------------------------------------------------------------------ */
 /* B05 · Pagos                                                         */
 /* ------------------------------------------------------------------ */
 
@@ -900,12 +606,13 @@ function confirmarPago(
             throw new ReglaNegocioException('Solo se pueden cobrar pedidos pendientes de pago.');
         }
 
+        // Orden determinista por id_producto para evitar deadlocks en cobros concurrentes.
         $stmt = $conn->prepare(
             'SELECT d.id_producto, d.cantidad, d.precio_unitario, p.nombre, p.stock_actual
              FROM detallepedido d
              INNER JOIN producto p ON p.id = d.id_producto
              WHERE d.id_pedido = :id
-             ORDER BY d.id
+             ORDER BY d.id_producto ASC
              FOR UPDATE OF p'
         );
         $stmt->execute([':id' => $pedidoId]);
@@ -929,7 +636,7 @@ function confirmarPago(
 
         $sesion = null;
         if ($metodo === 'EFECTIVO') {
-            $sesion = cajaAbierta($conn);
+            $sesion = cajaAbierta($conn, true);
             if ($sesion === null) {
                 throw new ReglaNegocioException('Abre la caja antes de cobrar en efectivo.');
             }
@@ -1095,10 +802,15 @@ function cancelarPedido(
             throw new ReglaNegocioException('El pedido no tiene pago confirmado; no hay dinero que reembolsar.');
         }
 
-        // Devolver stock solo si el pago lo había descontado.
+        // Devolver stock solo si el pago lo había descontado, bloqueando productos en orden determinista.
         if ($estabaPagado) {
             $stmt = $conn->prepare(
-                'SELECT id_producto, cantidad FROM detallepedido WHERE id_pedido = :id ORDER BY id FOR UPDATE'
+                'SELECT d.id_producto, d.cantidad
+                 FROM detallepedido d
+                 INNER JOIN producto p ON p.id = d.id_producto
+                 WHERE d.id_pedido = :id
+                 ORDER BY d.id_producto ASC
+                 FOR UPDATE OF p'
             );
             $stmt->execute([':id' => $pedidoId]);
             $detalles = $stmt->fetchAll();
@@ -1118,7 +830,7 @@ function cancelarPedido(
             }
 
             if ($metodoReembolso === 'EFECTIVO') {
-                $sesion = cajaAbierta($conn);
+                $sesion = cajaAbierta($conn, true);
                 if ($sesion === null) {
                     throw new ReglaNegocioException('Abre la caja para registrar el reembolso en efectivo.');
                 }
@@ -1173,14 +885,14 @@ function cancelarPedido(
         ]);
 
         registrarAuditoria($conn, $usuarioId, 'PEDIDO_CANCELADO', 'pedido', $pedidoId, [
-            'codigo'             => $pedido['codigo'],
-            'estado_anterior'    => $estado,
-            'motivo'             => $motivo,
-            'estaba_pagado'      => $estabaPagado,
-            'metodo_reembolso'   => $metodoReembolso,
+            'codigo'               => $pedido['codigo'],
+            'estado_anterior'      => $estado,
+            'motivo'               => $motivo,
+            'estaba_pagado'        => $estabaPagado,
+            'metodo_reembolso'     => $metodoReembolso,
             'porcentaje_reembolso' => $porcentajeReembolso,
-            'monto_reembolsado'  => $montoReembolso,
-            'referencia'         => $referenciaReembolso,
+            'monto_reembolsado'    => $montoReembolso,
+            'referencia'           => $referenciaReembolso,
         ]);
         $conn->commit();
 

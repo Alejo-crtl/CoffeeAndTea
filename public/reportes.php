@@ -15,21 +15,38 @@ require_once __DIR__ . '/../app/php/lib/reportes.php';
 requerirRol(ROL_ENCARGADO, ROL_ADMIN);
 exigirCambioPassword();
 
-// Rango de fechas: por defecto, hoy.
+// Rango de fechas: por defecto, hoy (valida fechas reales de calendario).
 $hoy = date('Y-m-d');
-$desde = (string) ($_GET['desde'] ?? $hoy);
-$hasta = (string) ($_GET['hasta'] ?? $hoy);
-if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $desde)) {
-    $desde = $hoy;
-}
-if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $hasta)) {
-    $hasta = $hoy;
-}
+$desde = validarFechaIso((string) ($_GET['desde'] ?? $hoy), $hoy);
+$hasta = validarFechaIso((string) ($_GET['hasta'] ?? $hoy), $hoy);
 if ($desde > $hasta) {
     [$desde, $hasta] = [$hasta, $desde];
 }
 
 $ventas = consultarProcedimiento($conn, 'sp_reporte_ventas_diarias', [$desde, $hasta]);
+
+// Exportación CSV del rango seleccionado (antes de consultas extra del panel).
+if (($_GET['export'] ?? '') === 'ventas') {
+    $nombreArchivo = 'ventas-' . $desde . '_a_' . $hasta . '.csv';
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="' . $nombreArchivo . '"');
+    $salida = fopen('php://output', 'w');
+    if ($salida !== false) {
+        fwrite($salida, "\xEF\xBB\xBF");
+        fputcsv($salida, ['Código', 'Cliente', 'Total', 'Método', 'Fecha de pago'], ';');
+        foreach ($ventas as $venta) {
+            fputcsv($salida, [
+                escaparCeldaCsv($venta['codigo']),
+                escaparCeldaCsv($venta['cliente']),
+                number_format((float) $venta['total'], 2, ',', ''),
+                escaparCeldaCsv($venta['metodo_pago'] ?? ''),
+                escaparCeldaCsv((string) $venta['fecha']),
+            ], ';');
+        }
+        fclose($salida);
+    }
+    exit;
+}
 
 $totalVentas = 0.0;
 $porMetodo = [];
@@ -72,29 +89,6 @@ $cierres = $conn->query(
      LEFT JOIN usuario uc ON uc.id = cs.cerrado_por
      ORDER BY cs.id DESC LIMIT 10"
 )->fetchAll();
-
-// Exportación CSV del rango seleccionado.
-if (($_GET['export'] ?? '') === 'ventas') {
-    $nombreArchivo = 'ventas-' . $desde . '_a_' . $hasta . '.csv';
-    header('Content-Type: text/csv; charset=UTF-8');
-    header('Content-Disposition: attachment; filename="' . $nombreArchivo . '"');
-    $salida = fopen('php://output', 'w');
-    if ($salida !== false) {
-        fwrite($salida, "\xEF\xBB\xBF");
-        fputcsv($salida, ['Código', 'Cliente', 'Total', 'Método', 'Fecha de pago'], ';');
-        foreach ($ventas as $venta) {
-            fputcsv($salida, [
-                $venta['codigo'],
-                $venta['cliente'],
-                number_format((float) $venta['total'], 2, ',', ''),
-                $venta['metodo_pago'] ?? '',
-                (string) $venta['fecha'],
-            ], ';');
-        }
-        fclose($salida);
-    }
-    exit;
-}
 
 $rangoTexto = $desde === $hasta
     ? date('d/m/Y', strtotime($desde))
@@ -215,7 +209,7 @@ cabeceraHtml('Reportes | CoffeeAndtea', 'reportes');
                 ?>
                     <li>
                         <span><?= h((string) $categoria['categoria']) ?></span>
-                        <div class="barra"><i style="width:<?= (int) $ancho ?>%"></i></div>
+                        <div class="barra"><progress class="barra-progreso" value="<?= (int) $ancho ?>" max="100" aria-label="<?= h((string) $categoria['categoria']) ?>"></progress></div>
                         <strong><?= h(moneda((float) $categoria['ingresos'])) ?></strong>
                     </li>
                 <?php endforeach; ?>

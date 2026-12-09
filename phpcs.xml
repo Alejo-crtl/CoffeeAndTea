@@ -4,7 +4,10 @@
     <arg name="encoding" value="UTF-8"/>
     <arg name="colors" value="1"/>
 
+    <file>index.php</file>
     <file>app/php</file>
+    <file>public</file>
+    <file>bin</file>
     <file>tests</file>
 
     <exclude-pattern>app/php/lib/Parsedown.php</exclude-pattern>

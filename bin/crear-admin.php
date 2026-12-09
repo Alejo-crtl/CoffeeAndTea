@@ -8,7 +8,9 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/app/php/lib/config.php';
+date_default_timezone_set(zonaHorariaApp());
 require_once dirname(__DIR__) . '/app/php/lib/conectarBD.php';
+$conn->exec('SET TIME ZONE ' . $conn->quote(zonaHorariaApp()));
 require_once dirname(__DIR__) . '/app/php/lib/auditoria.php';
 require_once dirname(__DIR__) . '/app/php/lib/auth.php';
 

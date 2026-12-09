@@ -121,7 +121,7 @@ cabeceraHtml('Pedidos recientes | CoffeeAndtea', 'pedidos');
             </table>
         </div>
         <form method="post" action="<?= h(url('pedidos-invitado.php')) ?>" class="acciones-carrito"
-              onsubmit="return confirm('¿Eliminar la lista de pedidos guardados en este navegador?');">
+              data-confirm="¿Eliminar la lista de pedidos guardados en este navegador?">
             <?= campoCsrf() ?>
             <input type="hidden" name="accion" value="olvidar">
             <button class="btn btn-fantasma" type="submit">Olvidar pedidos de este navegador</button>

@@ -11,22 +11,35 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/correo.php';
 
-/** Crea y envía un enlace de recuperación si el correo pertenece a un usuario activo. */
-function solicitarRecuperacion(PDO $conn, string $correo): void
+/**
+ * Genera y persiste un token de recuperación con control opcional de frecuencia.
+ *
+ * Devuelve el token en claro para construir el enlace o null si se omitió por límite.
+ */
+function crearTokenRecuperacion(PDO $conn, int $usuarioId, string $correo, bool $respetarLimite = true): ?string
 {
-    $correo = mb_strtolower(trim($correo), 'UTF-8');
-    if (!filter_var($correo, FILTER_VALIDATE_EMAIL)) {
-        return;
+    if ($respetarLimite) {
+        $stmt = $conn->prepare(
+            "SELECT COUNT(*) FROM password_reset
+             WHERE usuario_id = :id AND creado_en > CURRENT_TIMESTAMP - INTERVAL '60 seconds'"
+        );
+        $stmt->execute([':id' => $usuarioId]);
+        if ((int) $stmt->fetchColumn() > 0) {
+            return null;
+        }
+
+        $ip = ipCliente();
+        $stmt = $conn->prepare(
+            "SELECT COUNT(*) FROM password_reset
+             WHERE (usuario_id = :id OR (:ip::varchar IS NOT NULL AND ip = :ip))
+               AND creado_en > CURRENT_TIMESTAMP - INTERVAL '60 minutes'"
+        );
+        $stmt->execute([':id' => $usuarioId, ':ip' => $ip]);
+        if ((int) $stmt->fetchColumn() >= 5) {
+            return null;
+        }
     }
 
-    $stmt = $conn->prepare('SELECT id, nombre FROM usuario WHERE lower(correo) = :correo AND activo = TRUE LIMIT 1');
-    $stmt->execute([':correo' => $correo]);
-    $usuario = $stmt->fetch();
-    if ($usuario === false) {
-        return;
-    }
-
-    $usuarioId = (int) $usuario['id'];
     $token = bin2hex(random_bytes(32));
     $hash = hash('sha256', $token);
 
@@ -47,11 +60,33 @@ function solicitarRecuperacion(PDO $conn, string $correo): void
 
         registrarAuditoria($conn, $usuarioId, 'RESET_SOLICITADO', 'password_reset', null, ['correo' => $correo]);
         $conn->commit();
+        return $token;
     } catch (Throwable $e) {
         if ($conn->inTransaction()) {
             $conn->rollBack();
         }
         error_log('CoffeeAndtea - solicitar recuperación: ' . $e->getMessage());
+        return null;
+    }
+}
+
+/** Crea y envía un enlace de recuperación si el correo pertenece a un usuario activo. */
+function solicitarRecuperacion(PDO $conn, string $correo): void
+{
+    $correo = mb_strtolower(trim($correo), 'UTF-8');
+    if (!filter_var($correo, FILTER_VALIDATE_EMAIL)) {
+        return;
+    }
+
+    $stmt = $conn->prepare('SELECT id, nombre FROM usuario WHERE lower(correo) = :correo AND activo = TRUE LIMIT 1');
+    $stmt->execute([':correo' => $correo]);
+    $usuario = $stmt->fetch();
+    if ($usuario === false) {
+        return;
+    }
+
+    $token = crearTokenRecuperacion($conn, (int) $usuario['id'], $correo, true);
+    if ($token === null) {
         return;
     }
 
@@ -77,7 +112,10 @@ function buscarResetValido(PDO $conn, string $token): ?array
         "SELECT pr.id AS reset_id, pr.expira_en, u.id, u.nombre, u.correo, u.activo
          FROM password_reset pr
          INNER JOIN usuario u ON u.id = pr.usuario_id
-         WHERE pr.token_hash = :hash AND pr.usado_en IS NULL AND pr.expira_en > CURRENT_TIMESTAMP
+         WHERE pr.token_hash = :hash
+           AND pr.usado_en IS NULL
+           AND pr.expira_en > CURRENT_TIMESTAMP
+           AND u.activo = TRUE
          ORDER BY pr.id DESC LIMIT 1"
     );
     $stmt->execute([':hash' => $hash]);
@@ -85,11 +123,10 @@ function buscarResetValido(PDO $conn, string $token): ?array
     return $fila === false ? null : $fila;
 }
 
-/** Consume el token y cambia la contraseña. */
+/** Consume el token de forma atómica y cambia la contraseña. */
 function restablecerPassword(PDO $conn, string $token, string $password): void
 {
-    $reset = buscarResetValido($conn, $token);
-    if ($reset === null) {
+    if ($token === '' || !preg_match('/^[a-f0-9]{64}$/', $token)) {
         throw new ReglaNegocioException('El enlace no es válido o ya venció. Solicita uno nuevo.');
     }
     $errores = validarPassword($password);
@@ -97,9 +134,38 @@ function restablecerPassword(PDO $conn, string $token, string $password): void
         throw new ReglaNegocioException(implode(' ', $errores));
     }
 
-    $usuarioId = (int) $reset['id'];
+    $hashToken = hash('sha256', $token);
+    $correoUsuario = '';
     $conn->beginTransaction();
     try {
+        $stmt = $conn->prepare(
+            "SELECT pr.id AS reset_id, u.id, u.correo
+             FROM password_reset pr
+             INNER JOIN usuario u ON u.id = pr.usuario_id
+             WHERE pr.token_hash = :hash
+               AND pr.usado_en IS NULL
+               AND pr.expira_en > CURRENT_TIMESTAMP
+               AND u.activo = TRUE
+             ORDER BY pr.id DESC LIMIT 1
+             FOR UPDATE OF pr"
+        );
+        $stmt->execute([':hash' => $hashToken]);
+        $reset = $stmt->fetch();
+        if ($reset === false) {
+            throw new ReglaNegocioException('El enlace no es válido o ya venció. Solicita uno nuevo.');
+        }
+
+        $usuarioId = (int) $reset['id'];
+        $correoUsuario = (string) $reset['correo'];
+
+        $stmt = $conn->prepare(
+            'UPDATE password_reset SET usado_en = CURRENT_TIMESTAMP WHERE id = :id AND usado_en IS NULL'
+        );
+        $stmt->execute([':id' => (int) $reset['reset_id']]);
+        if ($stmt->rowCount() !== 1) {
+            throw new ReglaNegocioException('Este enlace ya fue utilizado. Solicita uno nuevo.');
+        }
+
         $hash = password_hash($password, PASSWORD_DEFAULT);
         $stmt = $conn->prepare(
             'UPDATE usuario
@@ -111,9 +177,6 @@ function restablecerPassword(PDO $conn, string $token, string $password): void
         if ($stmt->rowCount() !== 1) {
             throw new ReglaNegocioException('La cuenta ya no está activa.');
         }
-
-        $stmt = $conn->prepare('UPDATE password_reset SET usado_en = CURRENT_TIMESTAMP WHERE id = :id');
-        $stmt->execute([':id' => (int) $reset['reset_id']]);
 
         registrarAuditoria($conn, $usuarioId, 'RESET_COMPLETADO', 'usuario', $usuarioId);
         $conn->commit();
@@ -133,5 +196,5 @@ function restablecerPassword(PDO $conn, string $token, string $password): void
         '<p>La contraseña de tu cuenta se actualizó correctamente.</p>'
         . '<p>Si no reconoces este cambio, contacta de inmediato a la tienda.</p>'
     );
-    enviarCorreo((string) $reset['correo'], 'Tu contraseña de CoffeeAndtea cambió', $html);
+    enviarCorreo($correoUsuario, 'Tu contraseña de CoffeeAndtea cambió', $html);
 }

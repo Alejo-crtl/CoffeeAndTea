@@ -214,7 +214,7 @@ recuperación sin configurar SMTP.
 Antes de migrar o actualizar:
 
 ```powershell
-& $psql -U postgres -h 127.0.0.1 -d CoffeeAndTea -Fc -f respaldo_coffeeandtea.dump
+& 'C:\Program Files\PostgreSQL\18\bin\pg_dump.exe' -U postgres -h 127.0.0.1 -d CoffeeAndTea -Fc -f respaldo_coffeeandtea.dump
 ```
 
 Restauración:

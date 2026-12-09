@@ -113,63 +113,6 @@ cabeceraHtml('Pedido ' . $pedido['codigo'] . ' | CoffeeAndtea', $seccionPedido);
             <?php endif; ?>
         </p>
     </div>
-    <script>
-        (function () {
-            var boton = document.getElementById('copiar-enlace');
-            var estado = document.getElementById('copiar-estado');
-            if (!boton || !estado) {
-                return;
-            }
-
-            function mostrarEnlaceManual(texto) {
-                estado.textContent = 'No se pudo copiar automáticamente. Selecciona el enlace: ';
-                var campo = document.createElement('input');
-                campo.type = 'text';
-                campo.value = texto;
-                campo.readOnly = true;
-                campo.className = 'campo-enlace-manual';
-                estado.appendChild(campo);
-                campo.focus();
-                campo.select();
-            }
-
-            function copiarConRespaldo(texto) {
-                var campo = document.createElement('textarea');
-                campo.value = texto;
-                campo.setAttribute('readonly', 'readonly');
-                campo.style.position = 'fixed';
-                campo.style.opacity = '0';
-                document.body.appendChild(campo);
-                campo.select();
-                var copiado = false;
-                try {
-                    copiado = document.execCommand('copy');
-                } catch (error) {
-                    copiado = false;
-                }
-                campo.remove();
-                if (copiado) {
-                    estado.textContent = 'Enlace copiado.';
-                } else {
-                    mostrarEnlaceManual(texto);
-                }
-            }
-
-            boton.addEventListener('click', function () {
-                var texto = boton.dataset.enlace || window.location.href;
-                estado.textContent = '';
-                if (navigator.clipboard && window.isSecureContext) {
-                    navigator.clipboard.writeText(texto).then(function () {
-                        estado.textContent = 'Enlace copiado.';
-                    }).catch(function () {
-                        copiarConRespaldo(texto);
-                    });
-                    return;
-                }
-                copiarConRespaldo(texto);
-            });
-        })();
-    </script>
 <?php endif; ?>
 
 <?php if ($cancelado): ?>
@@ -289,7 +232,9 @@ cabeceraHtml('Pedido ' . $pedido['codigo'] . ' | CoffeeAndtea', $seccionPedido);
         <?php endif; ?>
 
         <a class="btn btn-secundario btn-bloque" href="<?= h(url('index.php')) ?>">Volver a la tienda</a>
-        <?php if ($usuarioPedido !== null): ?>
+        <?php if (puedeGestionar()): ?>
+            <a class="btn btn-fantasma btn-bloque" href="<?= h(url('gestion.php')) ?>">Ir a gestión</a>
+        <?php elseif ($usuarioPedido !== null): ?>
             <a class="btn btn-fantasma btn-bloque" href="<?= h(url('cuenta.php')) ?>">Ir a mi cuenta</a>
         <?php elseif (pedidosInvitadoLeer() !== []): ?>
             <a class="btn btn-fantasma btn-bloque" href="<?= h(url('pedidos-invitado.php')) ?>">Mis pedidos recientes</a>

@@ -27,9 +27,16 @@ try {
     $conn->exec("SET client_encoding TO 'UTF8'");
 } catch (PDOException $e) {
     error_log('CoffeeAndtea - error de conexión: ' . $e->getMessage());
-    http_response_code(503);
-    if (depuracionActiva()) {
-        exit('No fue posible conectar con la base de datos: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8'));
+    $mensaje = depuracionActiva()
+        ? 'No fue posible conectar con la base de datos: ' . $e->getMessage()
+        : 'No fue posible conectar con la base de datos. Intenta de nuevo en unos minutos.';
+
+    if (PHP_SAPI === 'cli') {
+        fwrite(STDERR, $mensaje . PHP_EOL);
+        exit(1);
     }
-    exit('No fue posible conectar con la base de datos. Intenta de nuevo en unos minutos.');
+
+    http_response_code(503);
+    echo htmlspecialchars($mensaje, ENT_QUOTES, 'UTF-8');
+    exit(1);
 }

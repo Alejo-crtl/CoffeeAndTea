@@ -18,6 +18,10 @@ const IMAGEN_PRODUCTO_MAX_BYTES = 2 * 1024 * 1024;
 /** Lado máximo al que se ajusta la imagen sin recortar. */
 const IMAGEN_PRODUCTO_MAX_LADO = 1400;
 
+/** Dimensiones máximas aceptadas antes de decodificar en memoria (evita image bombs). */
+const IMAGEN_PRODUCTO_MAX_PX_ENTRADA = 4000;
+const IMAGEN_PRODUCTO_MAX_PIXELES = 16000000;
+
 /** Carpeta física donde viven las imágenes de producto. */
 function carpetaImagenesProductos(): string
 {
@@ -97,24 +101,6 @@ function urlImagenProductoWebp(?string $ruta): ?string
     return $webp === null ? null : url($webp);
 }
 
-/** Genera el WebP hermano de una imagen ya guardada, si GD lo permite. */
-function generarWebpProducto(string $rutaAbsoluta): void
-{
-    if (!function_exists('imagewebp')) {
-        return;
-    }
-    $webp = preg_replace('/\.(?:jpe?g|png)$/i', '.webp', $rutaAbsoluta);
-    if ($webp === null || $webp === $rutaAbsoluta) {
-        return;
-    }
-    $imagen = @imagecreatefromstring((string) @file_get_contents($rutaAbsoluta));
-    if ($imagen === false) {
-        return;
-    }
-    @imagewebp($imagen, $webp, 82);
-    imagedestroy($imagen);
-}
-
 /**
  * Valida y guarda una imagen subida desde el panel.
  *
@@ -163,8 +149,14 @@ function guardarImagenProducto(array $archivo): string
     if ($medidas === false || (int) $medidas[0] < 1 || (int) $medidas[1] < 1) {
         throw new ReglaNegocioException('El archivo no es una imagen válida.');
     }
-    if ((int) $medidas[0] > 8000 || (int) $medidas[1] > 8000) {
-        throw new ReglaNegocioException('La imagen es demasiado grande. Usa una de hasta 8000 px por lado.');
+    $ancho = (int) $medidas[0];
+    $alto = (int) $medidas[1];
+    if ($ancho > IMAGEN_PRODUCTO_MAX_PX_ENTRADA
+        || $alto > IMAGEN_PRODUCTO_MAX_PX_ENTRADA
+        || ($ancho * $alto) > IMAGEN_PRODUCTO_MAX_PIXELES) {
+        throw new ReglaNegocioException(
+            'La imagen es demasiado grande. Usa una de hasta ' . IMAGEN_PRODUCTO_MAX_PX_ENTRADA . ' px por lado.'
+        );
     }
 
     $carpeta = carpetaImagenesProductos();
@@ -178,22 +170,20 @@ function guardarImagenProducto(array $archivo): string
     $nombre = 'producto-' . date('Ymd-His') . '-' . bin2hex(random_bytes(4)) . '.jpg';
     $destino = $carpeta . '/' . $nombre;
 
-    if (!normalizarImagenProducto($temporal, $destino)) {
+    if (!normalizarImagenProducto($temporal, $destino, true)) {
         throw new ReglaNegocioException('No se pudo procesar la imagen. Prueba con otro archivo.');
     }
-
-    generarWebpProducto($destino);
 
     return 'media/productos/' . $nombre;
 }
 
 /**
  * Ajusta la imagen a un máximo de 1400 px por lado, sin recortarla, y la
- * guarda como JPEG. Conserva la proporción original.
+ * guarda como JPEG (y opcionalmente su versión WebP directa desde el lienzo).
  *
  * Requiere la extensión GD con soporte para JPEG, PNG y WebP.
  */
-function normalizarImagenProducto(string $origen, string $destino): bool
+function normalizarImagenProducto(string $origen, string $destino, bool $generarWebp = false): bool
 {
     if (!function_exists('imagecreatefromstring')) {
         return false;
@@ -238,6 +228,12 @@ function normalizarImagenProducto(string $origen, string $destino): bool
     );
 
     $ok = imagejpeg($lienzo, $destino, 85);
+    if ($ok && $generarWebp && function_exists('imagewebp')) {
+        $webp = preg_replace('/\.(?:jpe?g|png)$/i', '.webp', $destino);
+        if ($webp !== null && $webp !== $destino) {
+            @imagewebp($lienzo, $webp, 82);
+        }
+    }
     imagedestroy($lienzo);
     imagedestroy($imagen);
     return $ok;

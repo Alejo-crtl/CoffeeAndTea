@@ -72,6 +72,12 @@ if (!headers_sent()) {
     header('X-Frame-Options: DENY');
     header('Referrer-Policy: strict-origin-when-cross-origin');
     header('Permissions-Policy: geolocation=(), microphone=(), camera=()');
+    header(
+        "Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; "
+        . "img-src 'self' data:; font-src 'self'; "
+        . 'frame-src https://www.youtube-nocookie.com https://drive.google.com; '
+        . "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    );
     if (envBool('APP_COOKIE_SECURE', false)) {
         header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
     }
@@ -90,7 +96,7 @@ require_once __DIR__ . '/video.php';
 
 if (!isset($conn) || !($conn instanceof PDO)) {
     http_response_code(500);
-    exit('conectarBD.php no devolvió una conexión PDO válida.');
+    exit(1);
 }
 
 $conn->exec('SET TIME ZONE ' . $conn->quote(zonaHorariaApp()));
@@ -152,35 +158,12 @@ function exigirCsrf(): void
         return;
     }
     if (!validarCsrf()) {
-        http_response_code(419);
         flash('error', 'La página expiró. Inténtalo de nuevo.');
         redirigir(url('index.php'));
     }
 }
 
 // B01.5 · URLs y utilidades
-/**
- * Ruta base relativa del proyecto (compatibilidad con enlaces existentes).
- */
-function baseUrl(): string
-{
-    static $base = null;
-    if ($base === null) {
-        $directorio = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/'));
-        $base = rtrim($directorio, '/') . '/';
-        if ($base === '//' || $base === '') {
-            $base = '/';
-        }
-    }
-    return $base;
-}
-
-/** URL canónica de una pestaña del CRUD. */
-function urlGestion(string $tabla): string
-{
-    return baseUrl() . 'gestion.php?tabla=' . rawurlencode($tabla) . '#gestion';
-}
-
 /** Convierte un booleano al literal que espera PostgreSQL. */
 function boolSql(bool $valor): string
 {
@@ -242,59 +225,7 @@ function fechaBonita(?string $fecha): string
     return $timestamp === false ? $fecha : date('d/m/Y H:i', $timestamp);
 }
 
-/** Convierte una fecha de PostgreSQL al formato de <input type="datetime-local">. */
-function fechaInput(?string $fecha): string
-{
-    if ($fecha === null || trim($fecha) === '') {
-        return '';
-    }
-    $timestamp = strtotime($fecha);
-    return $timestamp === false ? '' : date('Y-m-d\TH:i', $timestamp);
-}
-
-/** Etiqueta legible de una tabla del CRUD. */
-function etiquetaTabla(string $tabla): string
-{
-    return [
-        'categoria' => 'Categoría',
-        'cliente'   => 'Cliente',
-        'producto'  => 'Producto',
-        'pedido'    => 'Pedido',
-        'detalle'   => 'Detalle de pedido',
-    ][$tabla] ?? 'Registro';
-}
-
-/** Devuelve las filas activas y, si se edita, también la fila actual. */
-function opcionesActivas(array $filas, ?int $idActual = null): array
-{
-    return array_values(array_filter(
-        $filas,
-        static fn(array $fila): bool => esVerdadero($fila['activo'] ?? false)
-            || (int) $fila['id'] === $idActual
-    ));
-}
-
-// B01.7 · Cálculos compartidos
-/**
- * Recalcula el total de un pedido a partir del precio histórico de sus detalles.
- */
-function recalcularTotalPedido(PDO $conn, int $idPedido): void
-{
-    $stmt = $conn->prepare(
-        'UPDATE pedido
-         SET total = COALESCE((
-             SELECT SUM(dp.cantidad * dp.precio_unitario)
-             FROM detallepedido dp
-             WHERE dp.id_pedido = :id_calculo
-         ), 0)
-         WHERE id = :id_pedido'
-    );
-    $stmt->bindValue(':id_calculo', $idPedido, PDO::PARAM_INT);
-    $stmt->bindValue(':id_pedido', $idPedido, PDO::PARAM_INT);
-    $stmt->execute();
-}
-
-// B01.8 · Texto y navegación
+// B01.7 · Texto y navegación
 /** Genera un identificador seguro para los títulos del manual. */
 function slugificar(string $texto): string
 {
@@ -311,12 +242,27 @@ function slugificar(string $texto): string
     return $texto !== '' ? $texto : 'seccion';
 }
 
+/** Verifica si una ruta relativa local es segura para redirigir. */
+function rutaLocalSegura(mixed $valor): bool
+{
+    if (!is_string($valor) || $valor === '') {
+        return false;
+    }
+    if ($valor[0] !== '/' || str_starts_with($valor, '//') || str_starts_with($valor, '/\\')) {
+        return false;
+    }
+    if (preg_match('/[\x00-\x1F\x7F\\\\]/', $valor) === 1) {
+        return false;
+    }
+    return true;
+}
+
 /** Devuelve una URL local segura para volver después de una acción. */
 function urlVolver(string $porDefecto): string
 {
     $valor = $_POST['volver'] ?? $_GET['volver'] ?? '';
-    if (is_string($valor) && $valor !== '' && $valor[0] === '/' && !str_starts_with($valor, '//')) {
-        return $valor;
+    if (rutaLocalSegura($valor)) {
+        return (string) $valor;
     }
     return $porDefecto;
 }
@@ -338,4 +284,9 @@ function etiquetaEstado(string $estado): string
 function claseEstado(string $estado): string
 {
     return 'estado-' . strtolower(str_replace('_', '-', $estado));
+}
+
+// Exige cambio de contraseña temporal en cualquier página web salvo cambiar-password y logout.
+if (PHP_SAPI !== 'cli') {
+    exigirCambioPassword();
 }

@@ -19,7 +19,7 @@ cabeceraHtml('Política de cancelación | CoffeeAndtea', 'manual');
     <a class="btn btn-secundario" href="<?= h(url('index.php')) ?>">Volver a la tienda</a>
 </section>
 
-<div class="panel" style="max-width: 860px; margin: 0 auto 32px;">
+<div class="panel panel-estrecho">
     <h2>Reembolsos</h2>
     <ul class="lista-beneficios">
         <li><strong>Antes de preparación:</strong> se reembolsa el <strong>100%</strong> de lo pagado.</li>

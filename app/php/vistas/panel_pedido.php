@@ -129,7 +129,7 @@ $montoReembolso = $pagoConfirmado !== null
             <details class="cancelar-pedido">
                 <summary>Cancelar pedido</summary>
                 <form method="post" action="<?= h(url('gestion.php')) ?>" class="formulario"
-                      onsubmit="return confirm('¿Cancelar este pedido? La acción queda auditada y no se puede deshacer.')">
+                      data-confirm="¿Cancelar este pedido? La acción queda auditada y no se puede deshacer.">
                     <?= campoCsrf() ?>
                     <input type="hidden" name="accion" value="cancelar">
                     <input type="hidden" name="tab" value="pedidos">

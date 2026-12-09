@@ -22,23 +22,20 @@ if ($usuario === null) {
     redirigir(url('login.php'));
 }
 
-// Vincula o crea el registro de cliente para que el historial quede asociado.
+// Crea el registro de cliente solo si no existe ningún registro con ese correo.
+// Nunca reclama un historial de invitado existente sin verificación previa.
 $cliente = clienteDeUsuario($conn, (int) $usuario['id']);
 if ($cliente === null) {
-    $stmt = $conn->prepare('SELECT id, usuario_id FROM cliente WHERE lower(correo) = lower(:correo) LIMIT 1');
+    $stmt = $conn->prepare('SELECT id FROM cliente WHERE lower(correo) = lower(:correo) LIMIT 1');
     $stmt->execute([':correo' => $usuario['correo']]);
-    $existente = $stmt->fetch();
-    if ($existente !== false && $existente['usuario_id'] === null) {
-        $stmt = $conn->prepare('UPDATE cliente SET usuario_id = :uid, reclamado_en = CURRENT_TIMESTAMP WHERE id = :id');
-        $stmt->execute([':uid' => $usuario['id'], ':id' => (int) $existente['id']]);
-    } elseif ($existente === false) {
+    if ($stmt->fetchColumn() === false) {
         $stmt = $conn->prepare(
             'INSERT INTO cliente (nombre, correo, consentimiento, activo, usuario_id, reclamado_en)
              VALUES (:nombre, :correo, FALSE, TRUE, :uid, CURRENT_TIMESTAMP)'
         );
         $stmt->execute([':nombre' => $usuario['nombre'], ':correo' => $usuario['correo'], ':uid' => $usuario['id']]);
+        $cliente = clienteDeUsuario($conn, (int) $usuario['id']);
     }
-    $cliente = clienteDeUsuario($conn, (int) $usuario['id']);
 }
 
 $errores = [];
@@ -72,9 +69,6 @@ cabeceraHtml('Mi cuenta | CoffeeAndtea', 'cuenta');
     </div>
     <div class="cabecera-acciones">
         <a class="btn btn-secundario" href="<?= h(url('cambiar-password.php')) ?>">Cambiar contraseña</a>
-        <?php if (puedeGestionar()): ?>
-            <a class="btn btn-primario" href="<?= h(url('gestion.php')) ?>">Ir a gestión</a>
-        <?php endif; ?>
     </div>
 </section>
 

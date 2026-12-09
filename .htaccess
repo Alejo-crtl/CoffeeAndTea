@@ -1,0 +1,26 @@
+# CoffeeAndtea - defensa en profundidad para la raíz del proyecto
+# Recomendación: apuntar el DocumentRoot del servidor web a public/.
+# Si Apache apunta a la raíz (p. ej. http://localhost/CoffeeAndtea/), estas reglas
+# permiten la entrada por index.php hacia public/ y bloquean carpetas internas.
+
+Options -Indexes
+DirectoryIndex index.php
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+<FilesMatch "\.(sql|md|log|env|ini|bak|dump|json|lock|xml|neon|bat|ps1|py|mjs|txt)$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(?:app|anexos|bin|db|docs|node_modules|qa|scripts|storage|tests|tools|vendor|\.git|\.github)(?:/|$) - [F,L,NC]
+</IfModule>

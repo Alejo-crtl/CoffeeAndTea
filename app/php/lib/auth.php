@@ -43,7 +43,7 @@ function usuarioActual(): ?array
     $maxInactividad = 2 * 60 * 60;
     $maxTotal = 8 * 60 * 60;
     if ($ultimo > 0 && ($ahora - $ultimo > $maxInactividad || ($inicio > 0 && $ahora - $inicio > $maxTotal))) {
-        cerrarSesionUsuario();
+        reiniciarSesionLimpia();
         flash('info', 'Tu sesión expiró por inactividad. Vuelve a iniciar sesión.');
         return $usuario = null;
     }
@@ -67,13 +67,13 @@ function usuarioActual(): ?array
     }
 
     if ($fila === false || !esVerdadero($fila['activo'])) {
-        cerrarSesionUsuario();
+        reiniciarSesionLimpia();
         return $usuario = null;
     }
 
     $versionSesion = (int) ($_SESSION['auth_session_version'] ?? -1);
     if ($versionSesion !== (int) $fila['session_version']) {
-        cerrarSesionUsuario();
+        reiniciarSesionLimpia();
         flash('info', 'Tu sesión cambió. Inicia sesión de nuevo.');
         return $usuario = null;
     }
@@ -113,10 +113,16 @@ function puedeGestionar(): bool
     return tieneRol(ROL_ENCARGADO, ROL_ADMIN);
 }
 
-/** Inicia la sesión de un usuario ya validado. */
+/** Inicia la sesión de un usuario ya validado preservando destino y carrito de cliente. */
 function iniciarSesionUsuario(array $fila): void
 {
-    session_regenerate_id(true);
+    $destinoPrevio = $_SESSION['url_destino'] ?? null;
+    $carritoPrevio = $_SESSION['carrito'] ?? null;
+
+    if (session_status() === PHP_SESSION_ACTIVE && !headers_sent()) {
+        session_regenerate_id(true);
+    }
+
     $_SESSION = [
         'auth_user_id'          => (int) $fila['id'],
         'auth_session_version'  => (int) $fila['session_version'],
@@ -124,6 +130,25 @@ function iniciarSesionUsuario(array $fila): void
         'auth_ultimo'           => time(),
         'csrf_token'            => bin2hex(random_bytes(32)),
     ];
+
+    if (function_exists('rutaLocalSegura') && rutaLocalSegura($destinoPrevio)) {
+        $_SESSION['url_destino'] = $destinoPrevio;
+    }
+
+    $rol = (string) ($fila['rol'] ?? '');
+    if ($rol === ROL_CLIENTE && is_array($carritoPrevio) && $carritoPrevio !== []) {
+        $_SESSION['carrito'] = $carritoPrevio;
+    }
+}
+
+/** Cierra la sesión actual e inicia una sesión limpia vacía para mensajes flash. */
+function reiniciarSesionLimpia(): void
+{
+    cerrarSesionUsuario();
+    if (PHP_SAPI !== 'cli' && !headers_sent() && session_status() !== PHP_SESSION_ACTIVE) {
+        session_start();
+        session_regenerate_id(true);
+    }
 }
 
 /** Cierra la sesión y elimina la cookie. */
@@ -194,26 +219,23 @@ function autenticar(PDO $conn, string $correo, string $password): array
         $_SESSION['login_intentos'] = $intentos;
 
         if ($fila !== false && esVerdadero($fila['activo'])) {
-            $fallos = (int) $fila['intentos_fallidos'] + 1;
-            $bloqueado = $fallos >= 8;
             $stmt = $conn->prepare(
-                $bloqueado
-                    ? "UPDATE usuario
-                          SET intentos_fallidos = 0,
-                              bloqueado_hasta = CURRENT_TIMESTAMP + INTERVAL '10 minutes'
-                        WHERE id = :id"
-                    : 'UPDATE usuario SET intentos_fallidos = :fallos WHERE id = :id'
+                "UPDATE usuario
+                    SET intentos_fallidos = CASE WHEN intentos_fallidos + 1 >= 8 THEN 0 ELSE intentos_fallidos + 1 END,
+                        bloqueado_hasta   = CASE WHEN intentos_fallidos + 1 >= 8
+                                                 THEN CURRENT_TIMESTAMP + INTERVAL '10 minutes'
+                                                 ELSE bloqueado_hasta END
+                  WHERE id = :id
+                  RETURNING intentos_fallidos, bloqueado_hasta"
             );
-            if (!$bloqueado) {
-                $stmt->bindValue(':fallos', $fallos, PDO::PARAM_INT);
-            }
             $stmt->bindValue(':id', (int) $fila['id'], PDO::PARAM_INT);
             $stmt->execute();
+            $estadoLock = $stmt->fetch();
 
-            if ($bloqueado) {
+            if ($estadoLock !== false && (int) $estadoLock['intentos_fallidos'] === 0 && $estadoLock['bloqueado_hasta'] !== null) {
                 registrarAuditoria($conn, (int) $fila['id'], 'LOGIN_BLOQUEADO', 'usuario', (int) $fila['id'], [
                     'correo'   => $correo,
-                    'intentos' => $fallos,
+                    'intentos' => 8,
                 ]);
             }
         }
@@ -262,7 +284,6 @@ function requerirRol(string ...$roles): void
 {
     requerirLogin();
     if (!tieneRol(...$roles)) {
-        http_response_code(403);
         flash('error', 'No tienes permisos para acceder a esa sección.');
         redirigir(url('index.php'));
     }
@@ -324,7 +345,7 @@ function generarPasswordTemporal(int $longitud = 12): string
     for ($i = count($password); $i < max(8, $longitud); $i++) {
         $password[] = $todos[random_int(0, strlen($todos) - 1)];
     }
-    shuffle($password);
+    $password = (new \Random\Randomizer())->shuffleArray($password);
     return implode('', $password);
 }
 
