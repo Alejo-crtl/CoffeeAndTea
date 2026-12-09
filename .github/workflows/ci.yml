@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  qa:
+    name: PHP 8.3 · PostgreSQL · QA
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: coffeeandtea_qa
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      APP_ENV: testing
+      APP_DEBUG: 'false'
+      APP_TIMEZONE: America/Bogota
+      APP_BASE_URL: http://127.0.0.1:8000/
+      APP_COOKIE_SECURE: 'false'
+      APP_COOKIE_SAMESITE: Lax
+      MAIL_DRIVER: log
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      DB_NAME: coffeeandtea_qa
+      DB_USER: postgres
+      DB_PASS: postgres_ci_test
+
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Configurar PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql, pgsql, mbstring, openssl, fileinfo, gd
+          coverage: none
+
+      - name: Validar composer.json
+        run: composer validate --no-check-publish
+
+      - name: Comprobar sintaxis PHP
+        run: |
+          php -l index.php
+          find app bin public tests -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Cargar esquema y datos QA en PostgreSQL
+        env:
+          PGPASSWORD: postgres_ci_test
+        run: |
+          psql -h 127.0.0.1 -U postgres -d coffeeandtea_qa -v ON_ERROR_STOP=1 -f db/schema.sql
+          psql -h 127.0.0.1 -U postgres -d coffeeandtea_qa -v ON_ERROR_STOP=1 -f db/seed-demo.sql
+
+      - name: Ejecutar pruebas unitarias e integración PHP
+        run: php tests/run.php
+
+      - name: Verificar contraste WCAG
+        run: python3 tools/contraste.py
+
+      - name: Verificar redirección segura desde index.php en la raíz
+        run: |
+          APP_BASE_URL="" php -S 127.0.0.1:8099 >/tmp/php-root.log 2>&1 &
+          PID=$!
+          trap "kill $PID 2>/dev/null || true" EXIT
+          sleep 1
+          STATUS=$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8099/?categoria=2')
+          LOC=$(curl -sI 'http://127.0.0.1:8099/?categoria=2' | grep -i '^location:' | tr -d '\r' | awk '{print $2}')
+          echo "HTTP $STATUS -> Location: $LOC"
+          test "$STATUS" = "302"
+          test "$LOC" = "/public/index.php?categoria=2"
+          BODY=$(curl -sL 'http://127.0.0.1:8099/')
+          echo "$BODY" | grep -q '/public/css/app.css'

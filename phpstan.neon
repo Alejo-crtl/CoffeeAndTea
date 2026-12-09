@@ -4,7 +4,10 @@ includes:
 parameters:
     level: 5
     paths:
+        - index.php
         - app/php
+        - public
+        - bin
         - tests
     excludePaths:
         - app/php/lib/Parsedown.php

@@ -90,37 +90,45 @@ stock, usuarios y reportes.
 
 ```text
 CoffeeAndTea/
-├─ public/                  Document root (solo esto se publica)
+├─ index.php                Punto de entrada raíz (redirige de forma segura a public/index.php)
+├─ .htaccess                Defensa en profundidad en raíz (bloquea carpetas internas en Apache)
+├─ public/                  Document root recomendado (solo esto se publica en producción)
 │  ├─ index.php             Tienda pública
 │  ├─ carrito.php           Carrito
 │  ├─ checkout.php          Confirmación del pedido
 │  ├─ pedido.php            Estado público por código + token
-│  ├─ login.php, registro.php, recuperar.php, restablecer.php
+│  ├─ login.php, registro.php, verificar-cuenta.php, recuperar.php, restablecer.php
 │  ├─ cuenta.php            Historial del cliente
 │  ├─ gestion.php           Pedidos, caja y stock
 │  ├─ admin.php             Usuarios, productos, configuración y auditoría
 │  ├─ reportes.php          Reportes y CSV
 │  ├─ manual.php            Manual del rol (usuario o técnico)
 │  ├─ video.php             Video de presentación del proyecto
+│  ├─ robots.txt            Directivas de rastreo para rutas internas
 │  ├─ css/, js/, media/     Estilos, scripts e imágenes
 │  └─ ...
-├─ anexos/               PAC, SRS, MER, script BD y log de errores
+├─ .github/workflows/ci.yml Integración continua (lint, PostgreSQL, pruebas PHP y contraste)
+├─ anexos/                  PAC, SRS, MER, script BD y log de errores
 ├─ app/php/
-│  ├─ lib/                  Configuración, conexión, auth, pedidos, correo, etc.
+│  ├─ lib/                  Configuración, conexión, auth, pedidos, caja, stock, correo, etc.
 │  ├─ vistas/               Plantillas y componentes
 ├─ bin/crear-admin.php      Alta del administrador inicial por CLI
 ├─ db/
 │  ├─ schema.sql            Esquema completo + triggers + procedimientos
 │  ├─ seed-demo.sql         Datos demo/QA (no usar en producción)
 │  ├─ asignar-imagenes.sql  Asigna fotos a productos existentes
-│  └─ migraciones/          Migración desde la base anterior
+│  └─ migraciones/          Migraciones 001 a 006
 ├─ docs/                    Manuales (md y Word), guía de Laragon y LEEME
 ├─ tools/                   Capturas, diagramas, contraste y generación de los manuales
 ├─ qa/                      Plan, casos, matriz RBAC e informe
 ├─ tests/                   Unitarias, integración y E2E
 ├─ scripts/iniciar.bat      Servidor local de respaldo
 ├─ storage/                 Logs (se crea en ejecución; no se entrega)
+├─ .editorconfig            Reglas de formato del repositorio
 ├─ .env.example             Plantilla de configuración
+├─ CHANGELOG.md             Historial de cambios
+├─ ESTANDAR.md              Estándar de codificación del equipo
+├─ SECURITY.md              Política de seguridad y despliegue
 ├─ composer.json
 ├─ phpunit.xml
 ├─ package.json
@@ -324,14 +332,14 @@ el correo existe.
 
 ## 9. Seguridad
 
-- Contraseñas con `password_hash()` (bcrypt).
-- Sesiones con `HttpOnly`, `SameSite=Lax`, regeneración de ID y expiración.
-- Token CSRF en todos los formularios POST.
+- Contraseñas con `password_hash()` (Argon2id/bcrypt) y verificación de correo al reclamar historial de invitado.
+- Sesiones con `HttpOnly`, `SameSite=Lax`, `use_strict_mode`, regeneración de ID y cierre remoto por `session_version`.
+- Token CSRF en todos los formularios POST (incluido cierre de sesión) y `Content-Security-Policy` estricta (`script-src 'self'; style-src 'self'`).
 - Límite de 8 intentos fallidos por cuenta, con bloqueo de 10 minutos persistente en la base.
-- RBAC en cada página y acción sensible.
-- Auditoría de login, pagos, cancelaciones, caja, stock y cambios de usuario.
-- `APP_DEBUG=false` y `APP_ENV=production` en producción.
-- HTTPS obligatorio con `APP_COOKIE_SECURE=true`.
+- RBAC en cada página y acción sensible, más defensa en profundidad en `.htaccess` de raíz y `public/`.
+- Auditoría aislada (`SAVEPOINT`) de login, pagos, cancelaciones, caja, stock y cambios de usuario.
+- `APP_DEBUG=false`, `APP_ENV=production` y `APP_ANEXOS_PUBLICOS=false` en producción.
+- HTTPS obligatorio con `APP_COOKIE_SECURE=true` (habilita HSTS). Consulta [`SECURITY.md`](SECURITY.md).
 
 ---
 
@@ -387,9 +395,10 @@ matriz RBAC, checklist de release e informe de resultados.
 ## Resultados
 
 - Casos QA: **55/55 aprobados**.
-- Pruebas PHP: **15/15 aprobadas**.
-- Pruebas E2E: **34/34 aprobadas** (24 pruebas en 3 perfiles: escritorio, 320 y 390).
-- Migración: 6 categorías, 11 clientes, 15 productos, 12 pedidos y 22 detalles.
+- Pruebas PHP: **33/33 aprobadas** (unitarias e integración en PostgreSQL real).
+- Pruebas E2E: **39/39 aprobadas** (escritorio, 320 px, 390 px, imágenes y CSP estricta).
+- Contraste WCAG: **12/12 pares conformes**.
+- Migración: 6 categorías, 11 clientes, 15 productos, 12 pedidos y 22 detalles (migraciones `001` a `006`).
 
 El detalle está en [`qa/07-informe-resultados.md`](qa/07-informe-resultados.md).
 

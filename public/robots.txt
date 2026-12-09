@@ -1,0 +1,16 @@
+User-agent: *
+Disallow: /admin.php
+Disallow: /gestion.php
+Disallow: /reportes.php
+Disallow: /cuenta.php
+Disallow: /login.php
+Disallow: /registro.php
+Disallow: /recuperar.php
+Disallow: /restablecer.php
+Disallow: /cambiar-password.php
+Disallow: /verificar-cuenta.php
+Disallow: /logout.php
+Disallow: /carrito.php
+Disallow: /checkout.php
+Disallow: /pedido.php
+Disallow: /pedidos-invitado.php
