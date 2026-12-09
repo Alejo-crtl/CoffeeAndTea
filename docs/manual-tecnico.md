@@ -598,7 +598,7 @@ El paquete de QA está en `qa/`:
 
 - `qa/03-casos-prueba.csv`: 55 casos.
 - `qa/04-matriz-trazabilidad.md`: 50 requisitos funcionales trazados.
-- `qa/07-informe-resultados.md`: resultados (`33/33` PHP, `39/39` E2E, `12/12` WCAG).
+- `qa/07-informe-resultados.md`: resultados (`34/34` PHP, `39/39` E2E, `12/12` WCAG).
 - `qa/08-matriz-rbac.md`: permisos por rol.
 - `qa/scripts/preparar-bd.ps1`: recrea la base QA.
 - `.github/workflows/ci.yml`: integración continua automática en PHP 8.3 y PostgreSQL.

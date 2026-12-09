@@ -121,7 +121,7 @@ Ejecución sobre la base copia `coffeeandtea_migracion`, creada desde `db/schema
 
 | Suite | Comando | Resultado |
 |---|---|---|
-| PHP unitarias + integración | `php tests/run.php` | **33/33 aprobadas** |
+| PHP unitarias + integración | `php tests/run.php` | **34/34 aprobadas** |
 | Playwright E2E | `npx playwright test` | **39/39 aprobadas** (escritorio, 320 px, 390 px, imágenes y CSP) |
 | Contraste WCAG 2.1 AA | `python tools/contraste.py` | **12/12 pares conformes** |
 | Integración continua (CI) | `.github/workflows/ci.yml` | **PHP 8.3 + PostgreSQL 17 en verde** |

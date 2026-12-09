@@ -32,11 +32,13 @@ segura y trazable.
 
 | Nivel | Técnica | Herramienta |
 |---|---|---|
-| Unitario | Funciones puras y validaciones | `tests/Unit` + `tests/run.php` |
-| Integración | Flujos con PostgreSQL real | `tests/Integration` + `tests/run.php` |
-| Sistema | Navegación y formularios | Playwright (`tests/e2e`) |
-| Seguridad | RBAC, CSRF, sesión, fuerza bruta | Casos manuales + matriz RBAC |
-| Datos | Migración y conciliación de cifras | SQL de migración + consultas de control |
+| Unitario | Funciones puras, seguridad y consistencia documental | `tests/Unit` + `tests/run.php` |
+| Integración | Flujos transaccionales con PostgreSQL real | `tests/Integration` + `tests/run.php` |
+| Sistema y UI | Navegación, formularios, imágenes y responsive | Playwright (`tests/e2e`) |
+| Seguridad | RBAC, CSRF, CSP estricta, sesión, bloqueo y verificación | `seguridad.spec.js`, `SeguridadFlujosTest` + matriz RBAC |
+| Accesibilidad | Contraste WCAG 2.1 AA | `python tools/contraste.py` (12 pares) |
+| Datos | Migración 001–006 y conciliación de cifras | SQL de migración + consultas de control |
+| Continuo (CI) | Lint, `composer validate`, PostgreSQL, pruebas y entrada raíz | `.github/workflows/ci.yml` |
 
 ## 4. Entornos
 

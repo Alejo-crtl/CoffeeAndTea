@@ -226,4 +226,33 @@ PHP;
         $this->assertStringContainsString('href="/CoffeeAndtea/public/index.php?categoria=2', $salida);
         $this->assertFalse(str_contains($salida, "\r") || str_contains($salida, "\n"), 'El destino no debe contener saltos de línea.');
     }
+
+    public function testIntegridadDocumentacionYEsquema(): void
+    {
+        require_once APP_ROOT . '/app/php/lib/anexos.php';
+
+        $hashSchema = hash_file('sha256', APP_ROOT . '/db/schema.sql');
+        $hashAnexo = hash_file('sha256', APP_ROOT . '/anexos/script_bd.sql');
+        $this->assertSame($hashSchema, $hashAnexo, 'db/schema.sql y anexos/script_bd.sql deben estar sincronizados.');
+
+        foreach (listaAnexos() as $clave => $anexo) {
+            $ruta = APP_ROOT . '/anexos/' . $anexo['archivo'];
+            $this->assertTrue(is_file($ruta), "Falta el archivo de anexo '{$clave}': {$anexo['archivo']}");
+        }
+
+        $sesionPrevia = $_SESSION;
+        try {
+            $_SESSION = [];
+            $manualUsuario = manualActual();
+            $this->assertTrue(is_file(APP_ROOT . '/docs/' . $manualUsuario['archivo']));
+            $this->assertTrue(is_file(APP_ROOT . '/docs/word/' . $manualUsuario['descarga_docx']));
+
+            $_SESSION['usuario'] = ['id' => 1, 'rol' => 'ADMIN', 'nombre' => 'Test', 'correo' => 'a@b.c'];
+            $manualTecnico = manualActual();
+            $this->assertTrue(is_file(APP_ROOT . '/docs/' . $manualTecnico['archivo']));
+            $this->assertTrue(is_file(APP_ROOT . '/docs/word/' . $manualTecnico['descarga_docx']));
+        } finally {
+            $_SESSION = $sesionPrevia;
+        }
+    }
 }
