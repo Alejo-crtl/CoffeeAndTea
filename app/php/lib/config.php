@@ -75,36 +75,57 @@ function cargarEntorno(string $ruta): void
             }
         }
 
-        if (!array_key_exists($clave, $_ENV)) {
-            $_ENV[$clave] = $valor;
+        $yaDefinida = array_key_exists($clave, $_ENV)
+            || array_key_exists($clave, $_SERVER)
+            || getenv($clave) !== false;
+        if ($yaDefinida) {
+            continue;
         }
-        if (getenv($clave) === false) {
-            putenv($clave . '=' . $valor);
-        }
-        $_SERVER[$clave] = $_SERVER[$clave] ?? $valor;
+
+        $_ENV[$clave] = $valor;
+        putenv($clave . '=' . $valor);
+        $_SERVER[$clave] = $valor;
     }
 }
 
 cargarEntorno(APP_ROOT . '/.env');
 
-/** URL base pública del sitio. */
+/** URL base pública del sitio (nunca confía en un Host header arbitrario). */
 function urlBase(): string
 {
-    static $url = null;
-    if ($url === null) {
-        $configurada = env('APP_BASE_URL');
-        if ($configurada !== null) {
-            $url = rtrim($configurada, '/') . '/';
-        } else {
-            $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-                || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
-            $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-            $directorio = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/'));
-            $directorio = rtrim($directorio, '/') . '/';
-            $url = ($https ? 'https://' : 'http://') . $host . ($directorio === '//' ? '/' : $directorio);
+    $configurada = env('APP_BASE_URL');
+    if ($configurada !== null && trim($configurada) !== '') {
+        return rtrim(trim($configurada), '/') . '/';
+    }
+
+    $confiarProxy = envBool('APP_CONFIAR_PROXY', false);
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || ($confiarProxy && strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https');
+
+    $host = 'localhost';
+    $permitidosRaw = (string) env('APP_ALLOWED_HOSTS', '');
+    $permitidos = array_values(array_filter(array_map(
+        static fn(string $h): string => strtolower(trim($h)),
+        explode(',', $permitidosRaw)
+    )));
+    $hostCabecera = strtolower(trim((string) ($_SERVER['HTTP_HOST'] ?? '')));
+    if ($permitidos !== [] && in_array($hostCabecera, $permitidos, true)) {
+        $host = $hostCabecera;
+    } else {
+        $serverName = trim((string) ($_SERVER['SERVER_NAME'] ?? ''));
+        $serverPort = (string) ($_SERVER['SERVER_PORT'] ?? '');
+        if ($serverName !== '' && preg_match('/^(?:\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+)$/', $serverName) === 1) {
+            $host = $serverName;
+            if ($serverPort !== '' && ctype_digit($serverPort)
+                && !(($https && $serverPort === '443') || (!$https && $serverPort === '80'))) {
+                $host .= ':' . $serverPort;
+            }
         }
     }
-    return $url;
+
+    $directorio = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/'));
+    $directorio = rtrim($directorio, '/') . '/';
+    return ($https ? 'https://' : 'http://') . $host . ($directorio === '//' ? '/' : $directorio);
 }
 
 /** URL absoluta a partir de una ruta relativa del proyecto. */
@@ -130,4 +151,10 @@ function esProduccion(): bool
 function depuracionActiva(): bool
 {
     return envBool('APP_DEBUG', false) && !esProduccion();
+}
+
+/** Indica si los anexos técnicos son descargables sin autenticación. */
+function anexosPublicosActivos(): bool
+{
+    return envBool('APP_ANEXOS_PUBLICOS', !esProduccion());
 }

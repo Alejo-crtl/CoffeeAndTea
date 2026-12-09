@@ -47,7 +47,7 @@ INSERT INTO pedido
     (id, codigo, token_publico, cliente_id, estado, observaciones, canal, metodo_pago, tiempo_estimado_min,
      fecha_creacion, fecha_pago, fecha_cierre)
 VALUES
-    (1, 'CAF-0001', 'demo0000000000000000000000000001', 1, 'PENDIENTE', 'Sin azúcar', 'WEB', 'EFECTIVO', 20,
+    (1, 'CAF-0001', 'demo0000000000000000000000000001', 1, 'PENDIENTE', 'Sin azúcar', 'WEB', NULL, 20,
      CURRENT_TIMESTAMP - INTERVAL '10 minutes', NULL, NULL),
     (2, 'CAF-0002', 'demo0000000000000000000000000002', 1, 'PAGADO', NULL, 'WEB', 'EFECTIVO', 20,
      CURRENT_TIMESTAMP - INTERVAL '2 hours', CURRENT_TIMESTAMP - INTERVAL '90 minutes', NULL),
@@ -57,8 +57,8 @@ VALUES
      CURRENT_TIMESTAMP - INTERVAL '3 hours', CURRENT_TIMESTAMP - INTERVAL '150 minutes', NULL),
     (5, 'CAF-0005', 'demo0000000000000000000000000005', 3, 'ENTREGADO', NULL, 'WEB', 'TARJETA', 15,
      CURRENT_TIMESTAMP - INTERVAL '1 day', CURRENT_TIMESTAMP - INTERVAL '23 hours', CURRENT_TIMESTAMP - INTERVAL '22 hours'),
-    (6, 'CAF-0006', 'demo0000000000000000000000000006', 3, 'CANCELADO', 'Cliente no pudo recoger', 'WEB', 'EFECTIVO', 20,
-     CURRENT_TIMESTAMP - INTERVAL '2 days', CURRENT_TIMESTAMP - INTERVAL '47 hours', CURRENT_TIMESTAMP - INTERVAL '46 hours');
+    (6, 'CAF-0006', 'demo0000000000000000000000000006', 3, 'CANCELADO', 'Cliente no pudo recoger', 'WEB', NULL, 20,
+     CURRENT_TIMESTAMP - INTERVAL '2 days', NULL, CURRENT_TIMESTAMP - INTERVAL '46 hours');
 
 INSERT INTO detallepedido (id, id_pedido, id_producto, cantidad, precio_unitario) VALUES
     (1, 1, 1, 2, 3500),
@@ -102,8 +102,8 @@ VALUES
 INSERT INTO movimiento_caja
     (caja_sesion_id, tipo, monto, concepto, related_type, related_id, creado_por, creado_en)
 VALUES
-    (1, 'INGRESO', 17500, 'Pago pedido #2', 'pedido', 2, 2, CURRENT_TIMESTAMP - INTERVAL '90 minutes'),
-    (1, 'INGRESO', 21000, 'Pago pedido #4', 'pedido', 4, 2, CURRENT_TIMESTAMP - INTERVAL '150 minutes');
+    (1, 'INGRESO', 17500, 'Pago pedido CAF-0002', 'pago', 1, 2, CURRENT_TIMESTAMP - INTERVAL '90 minutes'),
+    (1, 'INGRESO', 21000, 'Pago pedido CAF-0004', 'pago', 3, 2, CURRENT_TIMESTAMP - INTERVAL '150 minutes');
 
 SELECT setval('usuario_id_seq', 3, true);
 SELECT setval('categoria_id_seq', 6, true);

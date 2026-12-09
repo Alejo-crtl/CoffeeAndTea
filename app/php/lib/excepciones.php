@@ -24,3 +24,8 @@ class ValidacionException extends ReglaNegocioException
         $this->campos = $campos;
     }
 }
+
+/** Indica que la cuenta requiere verificar titularidad del correo antes de activarse. */
+class VerificacionPendienteException extends ReglaNegocioException
+{
+}

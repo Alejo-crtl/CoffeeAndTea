@@ -57,6 +57,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         flash('exito', 'Tu cuenta se creó correctamente. ¡Bienvenido!');
         redirigir(url('cuenta.php'));
+    } catch (VerificacionPendienteException $e) {
+        flash('info', $e->getMessage());
+        redirigir(url('login.php'));
     } catch (ValidacionException $e) {
         $errores[] = $e->getMessage();
         $erroresCampo = $e->campos;

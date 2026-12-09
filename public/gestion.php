@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../app/php/lib/bootstrap.php';
 require_once __DIR__ . '/../app/php/lib/pedidos.php';
+require_once __DIR__ . '/../app/php/lib/stock.php';
 
 requerirRol(ROL_ENCARGADO, ROL_ADMIN);
 exigirCambioPassword();
@@ -29,7 +30,11 @@ if (!in_array($tab, $tabPermitidas, true)) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exigirCsrf();
     $accion = (string) ($_POST['accion'] ?? '');
-    $destino = url('gestion.php?tab=' . rawurlencode((string) ($_POST['tab'] ?? $tab)));
+    $tabPost = (string) ($_POST['tab'] ?? $tab);
+    if (!in_array($tabPost, $tabPermitidas, true)) {
+        $tabPost = 'pedidos';
+    }
+    $destino = url('gestion.php?tab=' . rawurlencode($tabPost));
 
     try {
         switch ($accion) {
@@ -108,13 +113,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             // B05 · Caja
             case 'movimiento_caja':
-                $sesion = cajaAbierta($conn);
-                if ($sesion === null) {
-                    throw new ReglaNegocioException('No hay una caja abierta.');
-                }
-                registrarMovimientoCaja(
+                registrarMovimientoCajaManual(
                     $conn,
-                    (int) $sesion['id'],
                     (string) ($_POST['tipo'] ?? ''),
                     (float) str_replace(',', '.', (string) ($_POST['monto'] ?? '0')),
                     (string) ($_POST['concepto'] ?? ''),
@@ -131,42 +131,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($productoId < 1 || $nuevoStock === false || $nuevoStock < 0) {
                     throw new ReglaNegocioException('Indica un stock válido (entero mayor o igual a cero).');
                 }
-                $conn->beginTransaction();
-                try {
-                    $stmt = $conn->prepare('SELECT nombre, stock_actual FROM producto WHERE id = :id FOR UPDATE');
-                    $stmt->execute([':id' => $productoId]);
-                    $producto = $stmt->fetch();
-                    if ($producto === false) {
-                        throw new ReglaNegocioException('El producto no existe.');
-                    }
-                    $anterior = (int) $producto['stock_actual'];
-                    if ($nuevoStock === $anterior) {
-                        throw new ReglaNegocioException('El stock no cambió.');
-                    }
-                    $stmt = $conn->prepare('UPDATE producto SET stock_actual = :stock WHERE id = :id');
-                    $stmt->execute([':stock' => $nuevoStock, ':id' => $productoId]);
-                    $stmt = $conn->prepare(
-                        'INSERT INTO movimiento_stock (producto_id, tipo, cantidad, referencia, creado_por)
-                         VALUES (:producto_id, \'AJUSTE\', :cantidad, :referencia, :usuario_id)'
-                    );
-                    $stmt->execute([
-                        ':producto_id' => $productoId,
-                        ':cantidad'    => abs($nuevoStock - $anterior),
-                        ':referencia'  => 'Ajuste manual: ' . $anterior . ' -> ' . $nuevoStock,
-                        ':usuario_id'  => (int) $usuario['id'],
-                    ]);
-                    registrarAuditoria($conn, (int) $usuario['id'], 'STOCK_AJUSTADO', 'producto', $productoId, [
-                        'anterior' => $anterior,
-                        'nuevo'    => $nuevoStock,
-                    ]);
-                    $conn->commit();
-                } catch (Throwable $e) {
-                    if ($conn->inTransaction()) {
-                        $conn->rollBack();
-                    }
-                    throw $e;
-                }
-                flash('exito', 'Stock de ' . $producto['nombre'] . ' actualizado a ' . $nuevoStock . '.');
+                $nombreProducto = ajustarStockManual($conn, $productoId, (int) $nuevoStock, (int) $usuario['id']);
+                flash('exito', 'Stock de ' . $nombreProducto . ' actualizado a ' . (int) $nuevoStock . '.');
                 $destino = url('gestion.php?tab=stock');
                 break;
 
@@ -183,17 +149,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirigir($destino);
 }
 
-$verId = filter_input(INPUT_GET, 'ver', FILTER_VALIDATE_INT) ?: 0;
+$verId = $tab === 'pedidos' ? (filter_input(INPUT_GET, 'ver', FILTER_VALIDATE_INT) ?: 0) : 0;
 $pedidoVer = $verId > 0 ? obtenerPedidoCompleto($conn, $verId) : null;
 
 $filtroEstado = (string) ($_GET['estado'] ?? 'TODOS');
 $buscar = trim((string) ($_GET['buscar'] ?? ''));
-$pedidos = listarPedidosGestion($conn, $filtroEstado, $buscar);
+$pedidos = $tab === 'pedidos' ? listarPedidosGestion($conn, $filtroEstado, $buscar) : [];
 
 $caja = cajaAbierta($conn);
-$resumenCajaActual = $caja !== null ? resumenCaja($conn, (int) $caja['id']) : null;
+$resumenCajaActual = ($tab === 'caja' && $caja !== null) ? resumenCaja($conn, (int) $caja['id']) : null;
 $movimientosCaja = [];
-if ($caja !== null) {
+if ($tab === 'caja' && $caja !== null) {
     $stmt = $conn->prepare(
         'SELECT mc.*, u.nombre AS usuario
          FROM movimiento_caja mc
@@ -206,22 +172,41 @@ if ($caja !== null) {
 }
 
 $conteos = [
-    'PENDIENTE'      => (int) $conn->query("SELECT COUNT(*) FROM pedido WHERE estado = 'PENDIENTE'")->fetchColumn(),
-    'PAGADO'         => (int) $conn->query("SELECT COUNT(*) FROM pedido WHERE estado = 'PAGADO'")->fetchColumn(),
-    'EN_PREPARACION' => (int) $conn->query("SELECT COUNT(*) FROM pedido WHERE estado = 'EN_PREPARACION'")->fetchColumn(),
-    'LISTO'          => (int) $conn->query("SELECT COUNT(*) FROM pedido WHERE estado = 'LISTO'")->fetchColumn(),
+    'PENDIENTE'      => 0,
+    'PAGADO'         => 0,
+    'EN_PREPARACION' => 0,
+    'LISTO'          => 0,
 ];
-$bajoStock = $conn->query(
-    'SELECT p.*, c.nombre AS categoria FROM producto p
-     INNER JOIN categoria c ON c.id = p.categoria_id
-     WHERE p.activo = TRUE AND p.stock_actual <= p.stock_minimo
-     ORDER BY p.stock_actual ASC, p.nombre'
+$filasConteo = $conn->query(
+    "SELECT estado, COUNT(*) AS total
+     FROM pedido
+     WHERE estado IN ('PENDIENTE', 'PAGADO', 'EN_PREPARACION', 'LISTO')
+     GROUP BY estado"
 )->fetchAll();
-$productosStock = $conn->query(
-    'SELECT p.*, c.nombre AS categoria FROM producto p
-     INNER JOIN categoria c ON c.id = p.categoria_id
-     ORDER BY p.activo DESC, c.nombre, p.nombre'
-)->fetchAll();
+foreach ($filasConteo as $filaConteo) {
+    $conteos[(string) $filaConteo['estado']] = (int) $filaConteo['total'];
+}
+
+$bajoStock = [];
+if ($tab === 'stock') {
+    $bajoStock = $conn->query(
+        'SELECT p.*, c.nombre AS categoria FROM producto p
+         INNER JOIN categoria c ON c.id = p.categoria_id
+         WHERE p.activo = TRUE AND p.stock_actual <= p.stock_minimo
+         ORDER BY p.stock_actual ASC, p.nombre'
+    )->fetchAll();
+    $cantidadBajoStock = count($bajoStock);
+    $productosStock = $conn->query(
+        'SELECT p.*, c.nombre AS categoria FROM producto p
+         INNER JOIN categoria c ON c.id = p.categoria_id
+         ORDER BY p.activo DESC, c.nombre, p.nombre'
+    )->fetchAll();
+} else {
+    $cantidadBajoStock = (int) $conn->query(
+        'SELECT COUNT(*) FROM producto WHERE activo = TRUE AND stock_actual <= stock_minimo'
+    )->fetchColumn();
+    $productosStock = [];
+}
 
 cabeceraHtml('Gestión | CoffeeAndtea', 'gestion');
 ?>
@@ -255,8 +240,8 @@ cabeceraHtml('Gestión | CoffeeAndtea', 'gestion');
     <a class="stat" href="<?= h(url('gestion.php?tab=pedidos&estado=LISTO')) ?>">
         <span>Listos</span><strong><?= $conteos['LISTO'] ?></strong>
     </a>
-    <a class="stat<?= $bajoStock !== [] ? ' stat-alerta' : '' ?>" href="<?= h(url('gestion.php?tab=stock')) ?>">
-        <span>Bajo stock</span><strong><?= count($bajoStock) ?></strong>
+    <a class="stat<?= $cantidadBajoStock > 0 ? ' stat-alerta' : '' ?>" href="<?= h(url('gestion.php?tab=stock')) ?>">
+        <span>Bajo stock</span><strong><?= $cantidadBajoStock ?></strong>
     </a>
 </div>
 
@@ -348,7 +333,8 @@ cabeceraHtml('Gestión | CoffeeAndtea', 'gestion');
                     <div class="total"><dt>Efectivo esperado</dt><dd><?= h(moneda((float) $resumenCajaActual['esperado'])) ?></dd></div>
                 </dl>
 
-                <form method="post" action="<?= h(url('gestion.php')) ?>" class="formulario formulario-cierre">
+                <form method="post" action="<?= h(url('gestion.php')) ?>" class="formulario formulario-cierre"
+                      data-confirm="¿Cerrar la caja? No podrás registrar más movimientos en este turno.">
                     <?= campoCsrf() ?>
                     <input type="hidden" name="accion" value="cerrar_caja">
                     <input type="hidden" name="tab" value="caja">
@@ -359,8 +345,7 @@ cabeceraHtml('Gestión | CoffeeAndtea', 'gestion');
                                value="<?= (int) $resumenCajaActual['esperado'] ?>" required>
                         <small>Cuenta el dinero físico antes de cerrar. La diferencia queda auditada.</small>
                     </div>
-                    <button class="btn btn-peligro" type="submit"
-                            onclick="return confirm('¿Cerrar la caja? No podrás registrar más movimientos en este turno.')">
+                    <button class="btn btn-peligro" type="submit">
                         Cerrar caja
                     </button>
                 </form>

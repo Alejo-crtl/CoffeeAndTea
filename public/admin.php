@@ -28,6 +28,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../app/php/lib/bootstrap.php';
 require_once __DIR__ . '/../app/php/lib/pedidos.php';
 require_once __DIR__ . '/../app/php/lib/password_reset.php';
+require_once __DIR__ . '/../app/php/lib/admin_servicio.php';
 
 requerirRol(ROL_ADMIN);
 exigirCambioPassword();
@@ -42,24 +43,14 @@ if (!in_array($tab, $tabs, true)) {
     $tab = 'usuarios';
 }
 
-/** Cuenta administradores activos, excluyendo opcionalmente un id. */
-function administradoresActivos(PDO $conn, ?int $excluir = null): int
-{
-    $sql = "SELECT COUNT(*) FROM usuario WHERE rol = 'ADMIN' AND activo = TRUE";
-    $params = [];
-    if ($excluir !== null) {
-        $sql .= ' AND id <> :id';
-        $params[':id'] = $excluir;
-    }
-    $stmt = $conn->prepare($sql);
-    $stmt->execute($params);
-    return (int) $stmt->fetchColumn();
-}
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exigirCsrf();
     $accion = (string) ($_POST['accion'] ?? '');
-    $destino = url('admin.php?tab=' . rawurlencode((string) ($_POST['tab'] ?? $tab)));
+    $tabPost = (string) ($_POST['tab'] ?? $tab);
+    if (!in_array($tabPost, $tabs, true)) {
+        $tabPost = 'usuarios';
+    }
+    $destino = url('admin.php?tab=' . rawurlencode($tabPost));
 
     try {
         switch ($accion) {
@@ -148,79 +139,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $nombre = trim((string) ($_POST['nombre'] ?? ''));
                 $rol = (string) ($_POST['rol'] ?? '');
                 $activo = isset($_POST['activo']);
-
-                if ($id < 1 || mb_strlen($nombre) < 3) {
-                    throw new ReglaNegocioException('Datos del usuario no válidos.');
-                }
-                if (!in_array($rol, [ROL_CLIENTE, ROL_ENCARGADO, ROL_ADMIN], true)) {
-                    throw new ReglaNegocioException('Rol no válido.');
-                }
-                if ($id === (int) $usuario['id'] && (!$activo || $rol !== ROL_ADMIN)) {
-                    throw new ReglaNegocioException('No puedes quitarte el rol de administrador ni desactivar tu propia cuenta.');
-                }
-                $stmt = $conn->prepare('SELECT rol, activo FROM usuario WHERE id = :id');
-                $stmt->execute([':id' => $id]);
-                $anterior = $stmt->fetch();
-                if ($anterior === false) {
-                    throw new ReglaNegocioException('El usuario no existe.');
-                }
-                if ($anterior['rol'] === ROL_ADMIN && ($rol !== ROL_ADMIN || !$activo) && administradoresActivos($conn, $id) === 0) {
-                    throw new ReglaNegocioException('Debe quedar al menos un administrador activo.');
-                }
-
-                $stmt = $conn->prepare(
-                    'UPDATE usuario SET nombre = :nombre, rol = :rol, activo = :activo,
-                        session_version = session_version + 1
-                     WHERE id = :id'
+                editarUsuarioAdmin($conn, (int) $usuario['id'], $id, $nombre, $rol, $activo);
+                flash(
+                    'exito',
+                    $id === (int) $usuario['id']
+                        ? 'Tu perfil de administrador se actualizó correctamente.'
+                        : 'Usuario actualizado. Sus sesiones se reiniciaron por seguridad.'
                 );
-                $stmt->execute([
-                    ':nombre' => $nombre,
-                    ':rol'    => $rol,
-                    ':activo' => boolSql($activo),
-                    ':id'     => $id,
-                ]);
-                registrarAuditoria($conn, (int) $usuario['id'], 'USUARIO_EDITADO', 'usuario', $id, [
-                    'rol_anterior' => $anterior['rol'],
-                    'rol_nuevo'    => $rol,
-                    'activo'       => $activo,
-                ]);
-                flash('exito', 'Usuario actualizado. Sus sesiones se reiniciaron por seguridad.');
                 $destino = url('admin.php?tab=usuarios');
                 break;
 
             case 'usuario_reset':
                 $id = (int) ($_POST['id'] ?? 0);
-                $stmt = $conn->prepare('SELECT nombre, correo, activo FROM usuario WHERE id = :id');
-                $stmt->execute([':id' => $id]);
-                $cuenta = $stmt->fetch();
-                if ($cuenta === false) {
-                    throw new ReglaNegocioException('El usuario no existe.');
-                }
-                if (!esVerdadero($cuenta['activo'])) {
-                    throw new ReglaNegocioException('No se puede resetear la contraseña de un usuario inactivo.');
-                }
-                $temporal = generarPasswordTemporal(12);
-                $stmt = $conn->prepare(
-                    'UPDATE usuario
-                     SET password_hash = :hash, debe_cambiar_password = TRUE,
-                         session_version = session_version + 1
-                     WHERE id = :id'
+                $resReset = resetearUsuarioAdmin($conn, (int) $usuario['id'], $id);
+                flash(
+                    'exito',
+                    'Contraseña temporal de ' . $resReset['correo']
+                        . ' (se muestra una sola vez; por correo se envió un enlace seguro sin contraseña): '
+                        . $resReset['temporal']
                 );
-                $stmt->execute([':hash' => password_hash($temporal, PASSWORD_DEFAULT), ':id' => $id]);
-                registrarAuditoria($conn, (int) $usuario['id'], 'PASSWORD_RESET_ADMIN', 'usuario', $id);
-
-                $html = plantillaCorreo(
-                    'Contraseña temporal',
-                    '<p>Hola, <strong>' . htmlspecialchars((string) $cuenta['nombre'], ENT_QUOTES, 'UTF-8') . '</strong>.</p>'
-                    . '<p>Un administrador generó una contraseña temporal para tu cuenta. Debes cambiarla al ingresar.</p>'
-                    . '<p style="font-size:20px;font-family:monospace;background:#f4ece2;padding:12px 16px;border-radius:10px">'
-                    . htmlspecialchars($temporal, ENT_QUOTES, 'UTF-8') . '</p>',
-                    url('login.php'),
-                    'Ingresar y cambiarla'
-                );
-                enviarCorreo((string) $cuenta['correo'], 'Tu contraseña temporal de CoffeeAndtea', $html);
-
-                flash('exito', 'Contraseña temporal de ' . $cuenta['correo'] . ' (se muestra una sola vez): ' . $temporal);
                 $destino = url('admin.php?tab=usuarios');
                 break;
 
@@ -270,55 +207,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             // B08.3 · Productos
             case 'producto_guardar':
-                $id = (int) ($_POST['id'] ?? 0);
-                $nombre = trim((string) ($_POST['nombre'] ?? ''));
-                $descripcion = trim((string) ($_POST['descripcion'] ?? ''));
-                $precio = filter_var(str_replace(',', '.', (string) ($_POST['precio'] ?? '')), FILTER_VALIDATE_FLOAT);
-                $stock = filter_var($_POST['stock_actual'] ?? null, FILTER_VALIDATE_INT);
-                $stockMinimo = filter_var($_POST['stock_minimo'] ?? null, FILTER_VALIDATE_INT);
-                $categoriaId = filter_var($_POST['categoria_id'] ?? null, FILTER_VALIDATE_INT);
-                $tiempo = trim((string) ($_POST['tiempo_preparacion_min'] ?? ''));
-                $activo = isset($_POST['activo']);
-                $destacado = isset($_POST['destacado']);
-                $quitarImagen = isset($_POST['quitar_imagen']);
+                // Validar todos los campos antes de procesar o escribir la imagen en disco.
+                $datosProd = validarDatosProductoAdmin($conn, $_POST);
+                $id = (int) $datosProd['id'];
+                $nombre = (string) $datosProd['nombre'];
+                $descripcion = (string) $datosProd['descripcion'];
+                $precio = (float) $datosProd['precio'];
+                $stock = (int) $datosProd['stock'];
+                $stockMinimo = (int) $datosProd['stock_minimo'];
+                $categoriaId = (int) $datosProd['categoria_id'];
+                $tiempoValor = $datosProd['tiempo_preparacion_min'];
+                $activo = (bool) $datosProd['activo'];
+                $destacado = (bool) $datosProd['destacado'];
+                $quitarImagen = (bool) $datosProd['quitar_imagen'];
+
                 $archivoImagen = $_FILES['imagen'] ?? null;
                 $subeImagen = is_array($archivoImagen)
                     && (int) ($archivoImagen['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
-                $imagenNueva = null;
-                if ($subeImagen) {
-                    $imagenNueva = guardarImagenProducto($archivoImagen);
-                }
+                $imagenNueva = $subeImagen ? guardarImagenProducto($archivoImagen) : null;
                 $imagenAnteriorGuardada = '';
-
-                if (mb_strlen($nombre) < 2 || mb_strlen($nombre) > 150) {
-                    throw new ReglaNegocioException('El nombre del producto debe tener entre 2 y 150 caracteres.');
-                }
-                if ($precio === false || $precio <= 0) {
-                    throw new ReglaNegocioException('El precio debe ser mayor que cero.');
-                }
-                if ($stock === false || $stock < 0) {
-                    throw new ReglaNegocioException('El stock debe ser un entero mayor o igual a cero.');
-                }
-                if ($stockMinimo === false || $stockMinimo < 0) {
-                    throw new ReglaNegocioException('El stock mínimo debe ser un entero mayor o igual a cero.');
-                }
-                if ($categoriaId === false || $categoriaId < 1) {
-                    throw new ReglaNegocioException('Selecciona una categoría.');
-                }
-                $tiempoValor = null;
-                if ($tiempo !== '') {
-                    $tiempoInt = filter_var($tiempo, FILTER_VALIDATE_INT);
-                    if ($tiempoInt === false || $tiempoInt < 1 || $tiempoInt > 240) {
-                        throw new ReglaNegocioException('El tiempo de preparación debe estar entre 1 y 240 minutos.');
-                    }
-                    $tiempoValor = $tiempoInt;
-                }
-
-                $stmt = $conn->prepare('SELECT 1 FROM categoria WHERE id = :id AND activo = TRUE');
-                $stmt->execute([':id' => $categoriaId]);
-                if ($stmt->fetchColumn() === false) {
-                    throw new ReglaNegocioException('La categoría seleccionada no existe o está inactiva.');
-                }
+                $imagenFinal = null;
 
                 $conn->beginTransaction();
                 try {
@@ -432,32 +340,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             // B08.4 · Configuración y correo
             case 'config_guardar':
-                $urlVideo = null;
-                if (array_key_exists('video_presentacion_url', $_POST)) {
-                    $urlVideo = trim((string) $_POST['video_presentacion_url']);
-                    if ($urlVideo !== '' && normalizarUrlVideo($urlVideo) === null) {
-                        throw new ReglaNegocioException('El enlace del video debe ser de YouTube o Google Drive.');
-                    }
-                }
-                $permitidas = [
-                    'nombre_tienda', 'tiempo_estimado_pedidos_min',
-                    'capacidad_preparacion_simultanea', 'buffer_preparacion_porcentaje',
-                    'direccion_tienda', 'telefono_tienda', 'correo_contacto',
-                    'horario_tienda', 'moneda',
-                ];
-                foreach ($permitidas as $clave) {
-                    if (array_key_exists($clave, $_POST)) {
-                        guardarConfigSistema($conn, $clave, trim((string) $_POST[$clave]));
-                    }
-                }
-                if ($urlVideo !== null) {
-                    guardarConfigSistema($conn, 'video_presentacion_url', $urlVideo);
-                }
-                $abierta = isset($_POST['pagina_abierta']) ? 'true' : 'false';
-                guardarConfigSistema($conn, 'pagina_abierta', $abierta);
-                registrarAuditoria($conn, (int) $usuario['id'], 'CONFIG_ACTUALIZADA', 'config_sistema', null, [
-                    'pagina_abierta' => $abierta,
-                ]);
+                guardarConfigTienda($conn, $_POST, isset($_POST['pagina_abierta']), (int) $usuario['id']);
                 flash('exito', 'Configuración guardada.');
                 $destino = url('admin.php?tab=configuracion');
                 break;
@@ -508,25 +391,37 @@ if ($tab === 'categorias') {
     }
 }
 
-$usuarios = $conn->query(
-    'SELECT id, nombre, correo, rol, activo, debe_cambiar_password, creado_en, ultimo_acceso
-     FROM usuario ORDER BY activo DESC, rol, nombre'
-)->fetchAll();
-$categorias = $conn->query('SELECT * FROM categoria ORDER BY activo DESC, nombre')->fetchAll();
-$productos = $conn->query(
-    'SELECT p.*, c.nombre AS categoria FROM producto p
-     INNER JOIN categoria c ON c.id = p.categoria_id
-     ORDER BY p.activo DESC, c.nombre, p.nombre'
-)->fetchAll();
+$usuarios = [];
+$categorias = [];
+$productos = [];
 $config = [];
-foreach ($conn->query('SELECT clave, valor FROM config_sistema')->fetchAll() as $fila) {
-    $config[$fila['clave']] = $fila['valor'];
+$auditoria = [];
+
+if ($tab === 'usuarios') {
+    $usuarios = $conn->query(
+        'SELECT id, nombre, correo, rol, activo, debe_cambiar_password, creado_en, ultimo_acceso
+         FROM usuario ORDER BY activo DESC, rol, nombre'
+    )->fetchAll();
+} elseif ($tab === 'productos') {
+    $categorias = $conn->query('SELECT * FROM categoria ORDER BY activo DESC, nombre')->fetchAll();
+    $productos = $conn->query(
+        'SELECT p.*, c.nombre AS categoria FROM producto p
+         INNER JOIN categoria c ON c.id = p.categoria_id
+         ORDER BY p.activo DESC, c.nombre, p.nombre'
+    )->fetchAll();
+} elseif ($tab === 'categorias') {
+    $categorias = $conn->query('SELECT * FROM categoria ORDER BY activo DESC, nombre')->fetchAll();
+} elseif ($tab === 'configuracion') {
+    foreach ($conn->query('SELECT clave, valor FROM config_sistema')->fetchAll() as $fila) {
+        $config[$fila['clave']] = $fila['valor'];
+    }
+} elseif ($tab === 'auditoria') {
+    $auditoria = $conn->query(
+        'SELECT a.*, u.nombre AS usuario FROM auditoria a
+         LEFT JOIN usuario u ON u.id = a.usuario_id
+         ORDER BY a.id DESC LIMIT 200'
+    )->fetchAll();
 }
-$auditoria = $conn->query(
-    'SELECT a.*, u.nombre AS usuario FROM auditoria a
-     LEFT JOIN usuario u ON u.id = a.usuario_id
-     ORDER BY a.id DESC LIMIT 200'
-)->fetchAll();
 
 cabeceraHtml('Administración | CoffeeAndtea', 'admin');
 ?>
@@ -581,11 +476,11 @@ cabeceraHtml('Administración | CoffeeAndtea', 'admin');
                                 <td><?= h(fechaBonita($cuenta['ultimo_acceso'])) ?></td>
                                 <td class="acciones-tabla">
                                     <button class="btn btn-pequeno btn-secundario" type="button"
-                                            onclick="document.getElementById('editar-usuario-<?= (int) $cuenta['id'] ?>').hidden = !document.getElementById('editar-usuario-<?= (int) $cuenta['id'] ?>').hidden">
+                                            data-toggle-target="editar-usuario-<?= (int) $cuenta['id'] ?>">
                                         Editar
                                     </button>
                                     <form method="post" action="<?= h(url('admin.php')) ?>"
-                                          onsubmit="return confirm('¿Generar una contraseña temporal para <?= h((string) $cuenta['correo']) ?>? Se cerrarán sus sesiones.')">
+                                          data-confirm="<?= h('¿Generar una contraseña temporal para ' . (string) $cuenta['correo'] . '? Se cerrarán sus sesiones.') ?>">
                                         <?= campoCsrf() ?>
                                         <input type="hidden" name="accion" value="usuario_reset">
                                         <input type="hidden" name="tab" value="usuarios">
@@ -645,7 +540,7 @@ cabeceraHtml('Administración | CoffeeAndtea', 'admin');
                 </div>
                 <div class="campo">
                     <label for="u-password">Contraseña (opcional)</label>
-                    <input id="u-password" name="password" type="text" autocomplete="new-password">
+                    <input id="u-password" name="password" type="password" autocomplete="new-password">
                 </div>
                 <button class="btn btn-primario btn-bloque" type="submit">Crear usuario</button>
             </form>
@@ -733,14 +628,25 @@ cabeceraHtml('Administración | CoffeeAndtea', 'admin');
                 <div class="campo">
                     <label for="p-imagen">Imagen del producto (JPG, PNG o WebP, máx. 2 MB)</label>
                     <?php if (imagenProductoDisponible($imagenActualProducto)): ?>
-                        <?php $webpActual = urlImagenProductoWebp($imagenActualProducto); ?>
-                        <div class="vista-previa-imagen">
-                            <picture>
+                        <?php
+                        $webpActual = urlImagenProductoWebp($imagenActualProducto);
+                        $imagenActualSrc = urlImagenProducto($imagenActualProducto);
+                        ?>
+                        <div class="vista-previa-media">
+                            <picture class="producto-imagen-fondo" aria-hidden="true">
                                 <?php if ($webpActual !== null): ?>
                                     <source srcset="<?= h($webpActual) ?>" type="image/webp">
                                 <?php endif; ?>
-                                <img src="<?= h(urlImagenProducto($imagenActualProducto)) ?>" alt="Vista previa de <?= h($valoresProducto['nombre']) ?>">
+                                <img src="<?= h($imagenActualSrc) ?>" alt="" loading="lazy" decoding="async">
                             </picture>
+                            <div class="vista-previa-imagen">
+                                <picture>
+                                    <?php if ($webpActual !== null): ?>
+                                        <source srcset="<?= h($webpActual) ?>" type="image/webp">
+                                    <?php endif; ?>
+                                    <img src="<?= h($imagenActualSrc) ?>" alt="Vista previa de <?= h($valoresProducto['nombre']) ?>">
+                                </picture>
+                            </div>
                         </div>
                     <?php endif; ?>
                     <input id="p-imagen" name="imagen" type="file" accept="image/jpeg,image/png,image/webp">

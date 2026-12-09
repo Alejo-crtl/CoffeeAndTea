@@ -10,6 +10,10 @@ declare(strict_types=1);
 require_once __DIR__ . '/../app/php/lib/bootstrap.php';
 require_once __DIR__ . '/../app/php/lib/anexos.php';
 
+if (!anexosPublicosActivos()) {
+    requerirRol(ROL_ENCARGADO, ROL_ADMIN);
+}
+
 $anexos = listaAnexos();
 
 cabeceraHtml('Anexos | CoffeeAndtea', 'manual');

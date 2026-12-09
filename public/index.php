@@ -172,20 +172,33 @@ cabeceraHtml('CoffeeAndtea | Pide y recoge en tienda', 'tienda');
                 $tieneImagen = imagenProductoDisponible($imagen);
                 ?>
                 <article class="tarjeta-producto<?= $agotado ? ' agotado' : '' ?>">
-                    <div class="producto-imagen<?= $tieneImagen ? ' con-foto' : '' ?>">
-                        <?php if ($tieneImagen): ?>
-                            <?php $imagenWebp = urlImagenProductoWebp($imagen); ?>
-                            <picture>
+                    <?php if ($tieneImagen): ?>
+                        <?php
+                        $imagenWebp = urlImagenProductoWebp($imagen);
+                        $imagenSrc = urlImagenProducto($imagen);
+                        ?>
+                        <div class="producto-media con-foto">
+                            <picture class="producto-imagen-fondo" aria-hidden="true">
                                 <?php if ($imagenWebp !== null): ?>
                                     <source srcset="<?= h($imagenWebp) ?>" type="image/webp">
                                 <?php endif; ?>
-                                <img src="<?= h(urlImagenProducto($imagen)) ?>" alt="<?= h((string) $producto['nombre']) ?>" width="600" height="400" loading="lazy" decoding="async">
+                                <img src="<?= h($imagenSrc) ?>" alt="" width="600" height="400" loading="lazy" decoding="async">
                             </picture>
-                        <?php else: ?>
+                            <div class="producto-imagen con-foto">
+                                <picture>
+                                    <?php if ($imagenWebp !== null): ?>
+                                        <source srcset="<?= h($imagenWebp) ?>" type="image/webp">
+                                    <?php endif; ?>
+                                    <img src="<?= h($imagenSrc) ?>" alt="<?= h((string) $producto['nombre']) ?>" width="600" height="400" loading="lazy" decoding="async">
+                                </picture>
+                            </div>
+                        </div>
+                    <?php else: ?>
+                        <div class="producto-imagen">
                             <span aria-hidden="true"><?= h(mb_substr((string) $producto['nombre'], 0, 1)) ?></span>
                             <small>Foto próximamente</small>
-                        <?php endif; ?>
-                    </div>
+                        </div>
+                    <?php endif; ?>
                     <div class="producto-cuerpo">
                         <div class="producto-meta">
                             <span class="producto-categoria"><?= h((string) $producto['categoria']) ?></span>

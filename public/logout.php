@@ -1,20 +1,25 @@
 <?php
 /**
  * BLOQUE B02 · AUTENTICACIÓN Y CUENTAS
- * Qué hace: cierra la sesión y redirige a la tienda.
- * Relacionados: auth.php.
+ * Qué hace: cierra la sesión mediante POST + CSRF, registra auditoría y redirige.
+ * Relacionados: auth.php, plantilla.php.
  */
 declare(strict_types=1);
 
 require_once __DIR__ . '/../app/php/lib/bootstrap.php';
 
-cerrarSesionUsuario();
-
-// Nueva sesión limpia solo para mostrar el aviso de salida.
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    redirigir(url('index.php'));
 }
-session_regenerate_id(true);
+
+exigirCsrf();
+
+$usuario = usuarioActual();
+if ($usuario !== null) {
+    registrarAuditoria($conn, (int) $usuario['id'], 'LOGOUT', 'usuario', (int) $usuario['id']);
+}
+
+reiniciarSesionLimpia();
 flash('info', 'Cerraste sesión correctamente.');
 
 redirigir(url('index.php'));

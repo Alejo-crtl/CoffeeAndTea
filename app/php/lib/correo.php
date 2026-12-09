@@ -20,9 +20,64 @@ function registrarErrorCorreo(string $mensaje): void
 /** Dirección remitente configurada. */
 function correoRemitente(): array
 {
-    $from = (string) env('SMTP_FROM', 'noreply@coffeeandtea.local');
-    $nombre = (string) env('SMTP_FROM_NAME', 'CoffeeAndtea');
+    $from = trim((string) env('SMTP_FROM', 'noreply@coffeeandtea.local'));
+    $nombre = trim((string) env('SMTP_FROM_NAME', 'CoffeeAndtea'));
     return [$from, $nombre];
+}
+
+/** Verifica que una dirección de correo no contenga saltos de línea ni sea inválida. */
+function validarDireccionSmtp(string $correo, string $etiqueta): string
+{
+    $correo = trim($correo);
+    if ($correo === '' || preg_match('/[\r\n]/', $correo) === 1 || !filter_var($correo, FILTER_VALIDATE_EMAIL)) {
+        throw new InvalidArgumentException($etiqueta . ' inválido.');
+    }
+    return $correo;
+}
+
+/** Construye el mensaje MIME multipart/alternative con CRLF estricto (RFC 5321/5322). */
+function construirMensajeSmtp(
+    string $from,
+    string $fromNombre,
+    string $para,
+    string $asunto,
+    string $html,
+    ?string $textoPlano = null
+): string {
+    $from = validarDireccionSmtp($from, 'Remitente');
+    $para = validarDireccionSmtp($para, 'Destinatario');
+    $fromNombre = trim(str_replace(["\r", "\n"], ' ', $fromNombre));
+    $asunto = trim(str_replace(["\r", "\n"], ' ', $asunto));
+
+    $textoPlano = $textoPlano ?? trim(strip_tags(str_replace(['<br>', '<br/>', '<br />', '</p>'], "\n", $html)));
+    $frontera = 'alt-' . bin2hex(random_bytes(12));
+    $dominio = parse_url(urlBase(), PHP_URL_HOST);
+    $dominio = is_string($dominio) && preg_match('/^[a-zA-Z0-9.-]+$/', $dominio) === 1
+        ? $dominio
+        : 'coffeeandtea.local';
+
+    $cabeceras = [
+        'Date: ' . date('r'),
+        'From: ' . sprintf('=?UTF-8?B?%s?=', base64_encode($fromNombre)) . ' <' . $from . '>',
+        'To: <' . $para . '>',
+        'Subject: =?UTF-8?B?' . base64_encode($asunto) . '?=',
+        'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . $dominio . '>',
+        'MIME-Version: 1.0',
+        'Content-Type: multipart/alternative; boundary="' . $frontera . '"',
+        'X-Mailer: CoffeeAndtea',
+    ];
+
+    $cuerpo = '--' . $frontera . "\r\n"
+        . "Content-Type: text/plain; charset=UTF-8\r\n"
+        . "Content-Transfer-Encoding: base64\r\n\r\n"
+        . chunk_split(base64_encode($textoPlano), 76, "\r\n")
+        . '--' . $frontera . "\r\n"
+        . "Content-Type: text/html; charset=UTF-8\r\n"
+        . "Content-Transfer-Encoding: base64\r\n\r\n"
+        . chunk_split(base64_encode($html), 76, "\r\n")
+        . '--' . $frontera . '--';
+
+    return implode("\r\n", $cabeceras) . "\r\n\r\n" . $cuerpo;
 }
 
 /**
@@ -30,9 +85,10 @@ function correoRemitente(): array
  */
 function enviarCorreo(string $para, string $asunto, string $html, ?string $textoPlano = null): bool
 {
-    $para = trim($para);
-    if (!filter_var($para, FILTER_VALIDATE_EMAIL)) {
-        registrarErrorCorreo('Destinatario inválido: ' . $para);
+    try {
+        $para = validarDireccionSmtp($para, 'Destinatario');
+    } catch (InvalidArgumentException) {
+        registrarErrorCorreo('Destinatario inválido: ' . preg_replace('/[\r\n]+/', ' ', $para));
         return false;
     }
 
@@ -53,38 +109,23 @@ function enviarCorreo(string $para, string $asunto, string $html, ?string $texto
         return @file_put_contents($directorio . '/mail.log', $contenido, FILE_APPEND) !== false;
     }
 
-    $host = (string) env('SMTP_HOST', '127.0.0.1');
+    try {
+        $datos = construirMensajeSmtp($from, $fromNombre, $para, $asunto, $html, $textoPlano);
+    } catch (InvalidArgumentException $e) {
+        registrarErrorCorreo('Cabecera SMTP inválida: ' . $e->getMessage());
+        return false;
+    }
+
+    $host = trim((string) env('SMTP_HOST', '127.0.0.1'));
+    if ($host === '' || preg_match('/[\r\n\s]/', $host) === 1) {
+        registrarErrorCorreo('SMTP_HOST inválido.');
+        return false;
+    }
     $puerto = (int) env('SMTP_PORT', '1025');
     $usuario = (string) env('SMTP_USER', '');
     $password = (string) env('SMTP_PASS', '');
     $encriptacion = strtolower((string) env('SMTP_ENCRYPTION', 'none'));
-    $timeout = (int) env('SMTP_TIMEOUT', '15');
-
-    $textoPlano = $textoPlano ?? trim(strip_tags(str_replace(['<br>', '<br/>', '<br />', '</p>'], "\n", $html)));
-    $frontera = 'alt-' . bin2hex(random_bytes(12));
-
-    $cabeceras = [
-        'Date: ' . date('r'),
-        'From: ' . sprintf('=?UTF-8?B?%s?=', base64_encode($fromNombre)) . ' <' . $from . '>',
-        'To: <' . $para . '>',
-        'Subject: =?UTF-8?B?' . base64_encode($asunto) . '?=',
-        'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . (parse_url(urlBase(), PHP_URL_HOST) ?: 'coffeeandtea.local') . '>',
-        'MIME-Version: 1.0',
-        'Content-Type: multipart/alternative; boundary="' . $frontera . '"',
-        'X-Mailer: CoffeeAndtea',
-    ];
-
-    $cuerpo = '--' . $frontera . PHP_EOL
-        . 'Content-Type: text/plain; charset=UTF-8' . PHP_EOL
-        . 'Content-Transfer-Encoding: base64' . PHP_EOL . PHP_EOL
-        . chunk_split(base64_encode($textoPlano), 76, PHP_EOL)
-        . '--' . $frontera . PHP_EOL
-        . 'Content-Type: text/html; charset=UTF-8' . PHP_EOL
-        . 'Content-Transfer-Encoding: base64' . PHP_EOL . PHP_EOL
-        . chunk_split(base64_encode($html), 76, PHP_EOL)
-        . '--' . $frontera . '--';
-
-    $datos = implode(PHP_EOL, $cabeceras) . PHP_EOL . PHP_EOL . $cuerpo;
+    $timeout = max(1, (int) env('SMTP_TIMEOUT', '15'));
 
     $esquema = $encriptacion === 'ssl' ? 'ssl://' : 'tcp://';
     $socket = @stream_socket_client(
@@ -112,12 +153,18 @@ function enviarCorreo(string $para, string $asunto, string $html, ?string $texto
                 break;
             }
         }
+        $meta = stream_get_meta_data($socket);
+        if (!empty($meta['timed_out'])) {
+            return [0, 'Tiempo de espera agotado al leer respuesta SMTP'];
+        }
         return [$codigo, implode(' ', $lineas)];
     };
 
     /** Envía un comando y valida el código esperado. */
     $comando = static function (string $cmd, array $esperados = [250]) use ($socket, $leer): array {
-        fwrite($socket, $cmd . "\r\n");
+        if (@fwrite($socket, $cmd . "\r\n") === false) {
+            return [false, 0, 'Error escribiendo en socket SMTP'];
+        }
         [$codigo, $respuesta] = $leer();
         return [in_array($codigo, $esperados, true), $codigo, $respuesta];
     };
@@ -130,55 +177,65 @@ function enviarCorreo(string $para, string $asunto, string $html, ?string $texto
     }
 
     $hostname = gethostname() ?: 'coffeeandtea.local';
-    [$ok, , $respuesta] = $comando('EHLO ' . $hostname);
+    $hostname = preg_replace('/[^a-zA-Z0-9.-]/', '', $hostname) ?: 'coffeeandtea.local';
+    [$ok, , $ehloRespuesta] = $comando('EHLO ' . $hostname);
     if (!$ok) {
-        [$ok, , $respuesta] = $comando('HELO ' . $hostname);
+        [$ok, , $ehloRespuesta] = $comando('HELO ' . $hostname);
     }
     if (!$ok) {
         fclose($socket);
-        registrarErrorCorreo('EHLO/HELO falló: ' . $respuesta);
+        registrarErrorCorreo('EHLO/HELO falló: ' . $ehloRespuesta);
         return false;
     }
 
     if ($encriptacion === 'tls') {
-        [$ok, $codigo, $respuesta] = $comando('STARTTLS', [220]);
+        [$ok, , $respuesta] = $comando('STARTTLS', [220]);
         if (!$ok) {
             fclose($socket);
             registrarErrorCorreo('STARTTLS falló: ' . $respuesta);
             return false;
         }
-        $crypto = stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT);
+        $metodoTls = STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT;
+        $crypto = @stream_socket_enable_crypto($socket, true, $metodoTls);
         if ($crypto !== true) {
             fclose($socket);
-            registrarErrorCorreo('No se pudo negociar TLS.');
+            registrarErrorCorreo('No se pudo negociar TLS 1.2/1.3.');
             return false;
         }
-        [$ok, , $respuesta] = $comando('EHLO ' . $hostname);
+        [$ok, , $ehloRespuesta] = $comando('EHLO ' . $hostname);
         if (!$ok) {
             fclose($socket);
-            registrarErrorCorreo('EHLO tras TLS falló: ' . $respuesta);
+            registrarErrorCorreo('EHLO tras TLS falló: ' . $ehloRespuesta);
             return false;
         }
     }
 
     if ($usuario !== '') {
-        [$ok, , $respuesta] = $comando('AUTH LOGIN', [334]);
-        if (!$ok) {
-            fclose($socket);
-            registrarErrorCorreo('AUTH LOGIN falló: ' . $respuesta);
-            return false;
+        $soportaPlain = stripos($ehloRespuesta, 'AUTH') !== false && stripos($ehloRespuesta, 'PLAIN') !== false;
+        $autenticado = false;
+        if ($soportaPlain) {
+            $tokenPlain = base64_encode("\0" . $usuario . "\0" . $password);
+            [$autenticado, , $respuesta] = $comando('AUTH PLAIN ' . $tokenPlain, [235]);
         }
-        [$ok, , $respuesta] = $comando(base64_encode($usuario), [334]);
-        if (!$ok) {
-            fclose($socket);
-            registrarErrorCorreo('Usuario SMTP rechazado: ' . $respuesta);
-            return false;
-        }
-        [$ok, , $respuesta] = $comando(base64_encode($password), [235]);
-        if (!$ok) {
-            fclose($socket);
-            registrarErrorCorreo('Contraseña SMTP rechazada: ' . $respuesta);
-            return false;
+        if (!$autenticado) {
+            [$ok, , $respuesta] = $comando('AUTH LOGIN', [334]);
+            if (!$ok) {
+                fclose($socket);
+                registrarErrorCorreo('AUTH LOGIN falló: ' . $respuesta);
+                return false;
+            }
+            [$ok, , $respuesta] = $comando(base64_encode($usuario), [334]);
+            if (!$ok) {
+                fclose($socket);
+                registrarErrorCorreo('Usuario SMTP rechazado: ' . $respuesta);
+                return false;
+            }
+            [$ok, , $respuesta] = $comando(base64_encode($password), [235]);
+            if (!$ok) {
+                fclose($socket);
+                registrarErrorCorreo('Contraseña SMTP rechazada: ' . $respuesta);
+                return false;
+            }
         }
     }
 
@@ -202,7 +259,11 @@ function enviarCorreo(string $para, string $asunto, string $html, ?string $texto
     }
 
     $datos = preg_replace('/^\./m', '..', $datos) ?? $datos;
-    fwrite($socket, $datos . "\r\n.\r\n");
+    if (@fwrite($socket, $datos . "\r\n.\r\n") === false) {
+        fclose($socket);
+        registrarErrorCorreo('No se pudo escribir el cuerpo del correo.');
+        return false;
+    }
     [$codigo, $respuesta] = $leer();
     if ($codigo !== 250) {
         fclose($socket);

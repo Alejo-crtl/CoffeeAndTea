@@ -1,10 +1,7 @@
 /**
  * BLOQUE B13 · FRONTEND
- * Qué hace: interacciones de la tienda y del panel de gestión.
- *  - Formatea montos en pesos.
- *  - Muestra u oculta los campos de efectivo/tarjeta.
- *  - Calcula el cambio del pago en efectivo.
- * Páginas: gestion.php y formularios de pago.
+ * Qué hace: interacciones centralizadas de la tienda, carrito, pedido,
+ *          gestión y administración (sin scripts ni manejadores inline).
  */
 (function () {
     'use strict';
@@ -65,8 +62,22 @@
         actualizarPago(form);
     });
 
-    // Bloquea el doble envío y avisa que el formulario se está procesando.
+    // Confirmaciones seguras mediante atributo data-confirm (sin JS inline).
     document.addEventListener('submit', function (evento) {
+        var form = evento.target;
+        if (!form || !form.dataset || !form.dataset.confirm) {
+            return;
+        }
+        if (!window.confirm(form.dataset.confirm)) {
+            evento.preventDefault();
+        }
+    });
+
+    // Bloquea el doble envío solo si el envío no fue cancelado.
+    document.addEventListener('submit', function (evento) {
+        if (evento.defaultPrevented) {
+            return;
+        }
         var form = evento.target;
         if (!form || form.dataset.sinBloqueo !== undefined) {
             return;
@@ -76,13 +87,147 @@
             return;
         }
         if (boton.tagName === 'INPUT') {
+            boton.dataset.textoOriginal = boton.value;
             boton.value = 'Procesando…';
         } else {
+            boton.dataset.textoOriginal = boton.textContent || '';
             boton.textContent = 'Procesando…';
         }
         boton.disabled = true;
         form.setAttribute('aria-busy', 'true');
     });
+
+    // Restaura botones si el navegador vuelve desde caché de historial (bfcache).
+    window.addEventListener('pageshow', function (evento) {
+        if (!evento.persisted) {
+            return;
+        }
+        document.querySelectorAll('form[aria-busy="true"]').forEach(function (form) {
+            form.removeAttribute('aria-busy');
+            var boton = form.querySelector('button[type="submit"], input[type="submit"]');
+            if (boton && boton.dataset.textoOriginal !== undefined) {
+                if (boton.tagName === 'INPUT') {
+                    boton.value = boton.dataset.textoOriginal;
+                } else {
+                    boton.textContent = boton.dataset.textoOriginal;
+                }
+                boton.disabled = false;
+            }
+        });
+    });
+
+    // Acciones delegadas por clic: cerrar toast, alternar filas, imprimir.
+    function cerrarToast(toast) {
+        if (!toast || toast.classList.contains('toast-saliendo')) {
+            return;
+        }
+        toast.classList.add('toast-saliendo');
+        window.setTimeout(function () {
+            toast.remove();
+        }, 260);
+    }
+
+    document.addEventListener('click', function (evento) {
+        var botonToast = evento.target.closest('.toast button');
+        if (botonToast) {
+            cerrarToast(botonToast.closest('.toast'));
+            return;
+        }
+
+        var botonToggle = evento.target.closest('[data-toggle-target]');
+        if (botonToggle) {
+            var destino = document.getElementById(botonToggle.getAttribute('data-toggle-target') || '');
+            if (destino) {
+                destino.hidden = !destino.hidden;
+            }
+            return;
+        }
+
+        var botonImprimir = evento.target.closest('[data-imprimir]');
+        if (botonImprimir) {
+            window.print();
+        }
+    });
+
+    document.querySelectorAll('.toast').forEach(function (toast) {
+        window.setTimeout(function () {
+            cerrarToast(toast);
+        }, 6000);
+    });
+
+    // Diálogo informativo antes del checkout de invitado.
+    var dialogoInvitado = document.getElementById('dialogo-invitado');
+    var enlaceContinuar = document.getElementById('continuar-pedido');
+    if (dialogoInvitado && enlaceContinuar && typeof dialogoInvitado.showModal === 'function') {
+        enlaceContinuar.addEventListener('click', function (evento) {
+            evento.preventDefault();
+            dialogoInvitado.showModal();
+        });
+        var btnContinuarInv = document.getElementById('continuar-invitado');
+        if (btnContinuarInv) {
+            btnContinuarInv.addEventListener('click', function () {
+                window.location.href = enlaceContinuar.href;
+            });
+        }
+        var btnCerrarInv = document.getElementById('cerrar-invitado');
+        if (btnCerrarInv) {
+            btnCerrarInv.addEventListener('click', function () {
+                dialogoInvitado.close();
+            });
+        }
+    }
+
+    // Copiar enlace de seguimiento en la confirmación del pedido.
+    var botonCopiar = document.getElementById('copiar-enlace');
+    var estadoCopiar = document.getElementById('copiar-estado');
+    if (botonCopiar && estadoCopiar) {
+        function mostrarEnlaceManual(texto) {
+            estadoCopiar.textContent = 'No se pudo copiar automáticamente. Selecciona el enlace: ';
+            var campo = document.createElement('input');
+            campo.type = 'text';
+            campo.value = texto;
+            campo.readOnly = true;
+            campo.className = 'campo-enlace-manual';
+            estadoCopiar.appendChild(campo);
+            campo.focus();
+            campo.select();
+        }
+
+        function copiarConRespaldo(texto) {
+            var campo = document.createElement('textarea');
+            campo.value = texto;
+            campo.setAttribute('readonly', 'readonly');
+            campo.className = 'sr-only';
+            document.body.appendChild(campo);
+            campo.select();
+            var copiado = false;
+            try {
+                copiado = document.execCommand('copy');
+            } catch (error) {
+                copiado = false;
+            }
+            campo.remove();
+            if (copiado) {
+                estadoCopiar.textContent = 'Enlace copiado.';
+            } else {
+                mostrarEnlaceManual(texto);
+            }
+        }
+
+        botonCopiar.addEventListener('click', function () {
+            var texto = botonCopiar.dataset.enlace || window.location.href;
+            estadoCopiar.textContent = '';
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(texto).then(function () {
+                    estadoCopiar.textContent = 'Enlace copiado.';
+                }).catch(function () {
+                    copiarConRespaldo(texto);
+                });
+                return;
+            }
+            copiarConRespaldo(texto);
+        });
+    }
 
     // Marca las tablas que se desplazan en horizontal.
     function marcarTablas() {

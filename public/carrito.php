@@ -160,25 +160,6 @@ cabeceraHtml('Carrito | CoffeeAndtea', 'carrito');
                 </div>
             </div>
         </dialog>
-        <script>
-            (function () {
-                var dialogo = document.getElementById('dialogo-invitado');
-                var enlace = document.getElementById('continuar-pedido');
-                if (!dialogo || !enlace || typeof dialogo.showModal !== 'function') {
-                    return;
-                }
-                enlace.addEventListener('click', function (evento) {
-                    evento.preventDefault();
-                    dialogo.showModal();
-                });
-                document.getElementById('continuar-invitado').addEventListener('click', function () {
-                    window.location.href = enlace.href;
-                });
-                document.getElementById('cerrar-invitado').addEventListener('click', function () {
-                    dialogo.close();
-                });
-            })();
-        </script>
     <?php endif; ?>
 <?php endif; ?>
 

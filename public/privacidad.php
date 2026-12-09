@@ -8,7 +8,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../app/php/lib/bootstrap.php';
 require_once __DIR__ . '/../app/php/lib/pedidos.php';
 
-$correoContacto = (string) (configSistema($conn, 'correo_contacto', (string) env('APP_ADMIN_EMAIL', 'vegaperezkevinsantiago@gmail.com')) ?? '');
+$correoContacto = (string) (configSistema($conn, 'correo_contacto', (string) env('APP_ADMIN_EMAIL', 'contacto@coffeeandtea.local')) ?? '');
 $direccion = (string) (configSistema($conn, 'direccion_tienda', '') ?? '');
 
 cabeceraHtml('Privacidad | CoffeeAndtea', 'privacidad');
@@ -18,7 +18,7 @@ cabeceraHtml('Privacidad | CoffeeAndtea', 'privacidad');
     <div>
         <p class="eyebrow">Información legal</p>
         <h1>Privacidad y tratamiento de datos</h1>
-        <p>Última actualización: <?= h(date('d/m/Y')) ?>.</p>
+        <p>Última actualización: 09/11/2026.</p>
     </div>
     <a class="btn btn-secundario" href="<?= h(url('index.php')) ?>">Volver a la tienda</a>
 </section>

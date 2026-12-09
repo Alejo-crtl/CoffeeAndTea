@@ -56,11 +56,13 @@ if ($usuario !== null) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exigirCsrf();
     $valores = [
-        'nombre'         => trim((string) ($_POST['nombre'] ?? '')),
-        'correo'         => mb_strtolower(trim((string) ($_POST['correo'] ?? '')), 'UTF-8'),
-        'telefono'       => trim((string) ($_POST['telefono'] ?? '')),
-        'observaciones'  => trim((string) ($_POST['observaciones'] ?? '')),
-        'consentimiento' => $mostrarConsentimientoDatos ? isset($_POST['consentimiento']) : true,
+        'nombre'             => trim((string) ($_POST['nombre'] ?? '')),
+        'correo'             => $usuario !== null
+            ? mb_strtolower((string) $usuario['correo'], 'UTF-8')
+            : mb_strtolower(trim((string) ($_POST['correo'] ?? '')), 'UTF-8'),
+        'telefono'           => trim((string) ($_POST['telefono'] ?? '')),
+        'observaciones'      => trim((string) ($_POST['observaciones'] ?? '')),
+        'consentimiento'     => $mostrarConsentimientoDatos ? isset($_POST['consentimiento']) : true,
         'acepta_cancelacion' => isset($_POST['acepta_cancelacion']),
     ];
 
@@ -122,8 +124,8 @@ cabeceraHtml('Confirmar pedido | CoffeeAndtea', 'carrito');
             <div class="campo">
                 <label for="correo">Correo electrónico <span aria-hidden="true">*</span></label>
                 <input id="correo" name="correo" type="email" maxlength="150" required autocomplete="email"
-                       value="<?= h($valores['correo']) ?>"<?= atributosError('correo', $erroresCampo) ?>>
-                <small>Lo usamos para identificar tu pedido y avisarte novedades.</small>
+                       value="<?= h($valores['correo']) ?>"<?= $usuario !== null ? ' readonly' : '' ?><?= atributosError('correo', $erroresCampo) ?>>
+                <small><?= $usuario !== null ? 'Usamos el correo verificado de tu cuenta.' : 'Lo usamos para identificar tu pedido y avisarte novedades.' ?></small>
                 <?= mensajeError('correo', $erroresCampo) ?>
             </div>
             <div class="campo">

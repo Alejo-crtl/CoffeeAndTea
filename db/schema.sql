@@ -34,6 +34,18 @@ CREATE TABLE password_reset (
     ip VARCHAR(45)
 );
 
+CREATE TABLE verificacion_correo (
+    id SERIAL PRIMARY KEY,
+    correo VARCHAR(150) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    token_hash VARCHAR(255) NOT NULL,
+    nombre VARCHAR(150) NOT NULL,
+    telefono VARCHAR(30),
+    expira_en TIMESTAMP WITH TIME ZONE NOT NULL,
+    usado_en TIMESTAMP WITH TIME ZONE,
+    creado_en TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- ------------------------------------------------------------
 -- 2. Catálogo
 -- ------------------------------------------------------------
@@ -303,11 +315,17 @@ CREATE INDEX idx_pedido_fecha_creacion ON pedido(fecha_creacion);
 CREATE INDEX idx_pedido_fecha_pago ON pedido(fecha_pago);
 CREATE INDEX idx_detalle_pedido ON detallepedido(id_pedido);
 CREATE INDEX idx_detalle_producto ON detallepedido(id_producto);
-CREATE INDEX idx_usuario_correo ON usuario(correo);
+CREATE UNIQUE INDEX ux_usuario_correo_lower ON usuario (lower(correo));
+CREATE UNIQUE INDEX ux_cliente_correo_lower ON cliente (lower(correo));
+CREATE UNIQUE INDEX ux_categoria_nombre_lower ON categoria (lower(nombre));
 CREATE INDEX idx_usuario_rol ON usuario(rol);
 CREATE INDEX idx_password_reset_lookup ON password_reset(token_hash) WHERE usado_en IS NULL;
+CREATE INDEX idx_verificacion_correo_lookup ON verificacion_correo(token_hash) WHERE usado_en IS NULL;
+CREATE INDEX idx_verificacion_correo_email ON verificacion_correo(lower(correo)) WHERE usado_en IS NULL;
 CREATE INDEX idx_pago_pedido ON pago(pedido_id);
 CREATE INDEX idx_pago_estado ON pago(estado);
+CREATE UNIQUE INDEX ux_pago_pedido_confirmado ON pago (pedido_id) WHERE estado = 'CONFIRMADO';
+CREATE INDEX idx_pedido_fecha_reporte ON pedido (COALESCE(fecha_pago, fecha_creacion)) WHERE estado IN ('PAGADO', 'EN_PREPARACION', 'LISTO', 'ENTREGADO');
 CREATE INDEX idx_movimiento_caja_sesion ON movimiento_caja(caja_sesion_id);
 CREATE INDEX idx_movimiento_caja_fecha ON movimiento_caja(creado_en);
 -- Solo puede existir una caja abierta a la vez.
@@ -363,7 +381,8 @@ BEGIN
         FROM pedido p
         JOIN cliente c ON c.id = p.cliente_id
         WHERE p.estado IN ('PAGADO', 'EN_PREPARACION', 'LISTO', 'ENTREGADO')
-          AND COALESCE(p.fecha_pago, p.fecha_creacion)::date BETWEEN p_desde AND p_hasta
+          AND COALESCE(p.fecha_pago, p.fecha_creacion) >= p_desde::timestamp
+          AND COALESCE(p.fecha_pago, p.fecha_creacion) < (p_hasta + 1)::timestamp
         ORDER BY COALESCE(p.fecha_pago, p.fecha_creacion) DESC;
 END;
 $$;
@@ -387,7 +406,8 @@ BEGIN
         JOIN categoria c ON c.id = pr.categoria_id
         JOIN pedido p ON p.id = d.id_pedido
         WHERE p.estado IN ('PAGADO', 'EN_PREPARACION', 'LISTO', 'ENTREGADO')
-          AND COALESCE(p.fecha_pago, p.fecha_creacion)::date BETWEEN p_desde AND p_hasta
+          AND COALESCE(p.fecha_pago, p.fecha_creacion) >= p_desde::timestamp
+          AND COALESCE(p.fecha_pago, p.fecha_creacion) < (p_hasta + 1)::timestamp
         GROUP BY pr.id, pr.nombre, c.nombre
         ORDER BY unidades DESC, ingresos DESC
         LIMIT GREATEST(p_limite, 1);
@@ -411,7 +431,8 @@ BEGIN
         FROM cliente c
         JOIN pedido p ON p.cliente_id = c.id
         WHERE p.estado IN ('PAGADO', 'EN_PREPARACION', 'LISTO', 'ENTREGADO')
-          AND COALESCE(p.fecha_pago, p.fecha_creacion)::date BETWEEN p_desde AND p_hasta
+          AND COALESCE(p.fecha_pago, p.fecha_creacion) >= p_desde::timestamp
+          AND COALESCE(p.fecha_pago, p.fecha_creacion) < (p_hasta + 1)::timestamp
         GROUP BY c.id, c.nombre, c.correo
         ORDER BY total DESC, pedidos DESC
         LIMIT GREATEST(p_limite, 1);
@@ -455,7 +476,8 @@ BEGIN
         JOIN categoria c ON c.id = pr.categoria_id
         JOIN pedido p ON p.id = d.id_pedido
         WHERE p.estado IN ('PAGADO', 'EN_PREPARACION', 'LISTO', 'ENTREGADO')
-          AND COALESCE(p.fecha_pago, p.fecha_creacion)::date BETWEEN p_desde AND p_hasta
+          AND COALESCE(p.fecha_pago, p.fecha_creacion) >= p_desde::timestamp
+          AND COALESCE(p.fecha_pago, p.fecha_creacion) < (p_hasta + 1)::timestamp
         GROUP BY c.id, c.nombre
         ORDER BY ingresos DESC;
 END;

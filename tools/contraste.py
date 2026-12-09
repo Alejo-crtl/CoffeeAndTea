@@ -8,7 +8,6 @@ Uso:
 Devuelve código 1 si algún par no cumple el mínimo.
 """
 import sys
-from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 

@@ -55,7 +55,7 @@ function cabeceraHtml(string $titulo, string $seccionActiva = 'tienda', bool $mo
         $secciones['gestion'] = ['href' => url('gestion.php'), 'texto' => 'Gestión'];
         $secciones['reportes'] = ['href' => url('reportes.php'), 'texto' => 'Reportes'];
     }
-    if ($usuario !== null && $usuario['rol'] === 'ADMIN') {
+    if (function_exists('esAdmin') ? esAdmin() : ($usuario !== null && $usuario['rol'] === 'ADMIN')) {
         $secciones['admin'] = ['href' => url('admin.php'), 'texto' => 'Administración'];
     }
     $secciones['manual'] = ['href' => url('manual.php'), 'texto' => function_exists('manualActual') ? manualActual()['etiqueta'] : 'Manual'];
@@ -85,7 +85,7 @@ function cabeceraHtml(string $titulo, string $seccionActiva = 'tienda', bool $mo
         }
         if ($usuario !== null) {
             echo '                <span class="menu-usuario" title="' . h($usuario['correo']) . '">' . h($usuario['nombre']) . ' · ' . h($usuario['rol']) . "</span>\n";
-            echo '                <a class="menu-salir" href="' . h(url('logout.php')) . '">Salir</a>' . "\n";
+            echo '                <form class="menu-form-salir" method="post" action="' . h(url('logout.php')) . '">' . campoCsrf() . '<button class="menu-salir" type="submit">Salir</button></form>' . "\n";
         } else {
             echo '                <a href="' . h(url('login.php')) . '">Ingresar</a>' . "\n";
         }
@@ -117,23 +117,9 @@ function pieHtml(): void
         . '<a href="' . h(url('video.php')) . '">Video</a> &middot; '
         . date('Y') . "</p>\n";
     echo "    </footer>\n";
-    echo '    <script src="' . h(url('js/tienda.js')) . "\"></script>\n";
-    echo "    <script>\n";
-    echo "        (function () {\n";
-    echo "            function cerrarToast(toast) {\n";
-    echo "                if (!toast || toast.classList.contains('toast-saliendo')) { return; }\n";
-    echo "                toast.classList.add('toast-saliendo');\n";
-    echo "                window.setTimeout(function () { toast.remove(); }, 260);\n";
-    echo "            }\n";
-    echo "            document.addEventListener('click', function (evento) {\n";
-    echo "                var boton = evento.target.closest('.toast button');\n";
-    echo "                if (boton) { cerrarToast(boton.closest('.toast')); }\n";
-    echo "            });\n";
-    echo "            Array.prototype.forEach.call(document.querySelectorAll('.toast'), function (toast) {\n";
-    echo "                window.setTimeout(function () { cerrarToast(toast); }, 6000);\n";
-    echo "            });\n";
-    echo "        })();\n";
-    echo "    </script>\n";
+    $rutaJs = APP_ROOT . '/public/js/tienda.js';
+    $versionJs = is_file($rutaJs) ? (string) filemtime($rutaJs) : '1';
+    echo '    <script src="' . h(url('js/tienda.js?v=' . $versionJs)) . "\" defer></script>\n";
     echo "</body>\n</html>\n";
 }
 
