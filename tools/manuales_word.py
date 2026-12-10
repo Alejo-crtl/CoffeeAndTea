@@ -33,7 +33,7 @@ WHITE = "FFFFFF"
 MANUALES = [
     {
         "entrada": DOCS / "manual.md",
-        "salida": SALIDA / "Manual_Usuario_CoffeeAndTea_v1.0.docx",
+        "salida": SALIDA / "Manual_Usuario_CoffeeAndTea_v1.1.docx",
         "titulo": "Manual de usuario",
         "subtitulo": "Pedidos, carrito, pago en mostrador y consulta de estado",
         "publico": "Visitantes y clientes",
@@ -41,7 +41,7 @@ MANUALES = [
     },
     {
         "entrada": DOCS / "manual-tecnico.md",
-        "salida": SALIDA / "Manual_Tecnico_CoffeeAndTea_v1.0.docx",
+        "salida": SALIDA / "Manual_Tecnico_CoffeeAndTea_v1.1.docx",
         "titulo": "Manual técnico",
         "subtitulo": "Operación, administración, instalación y mantenimiento",
         "publico": "Encargados y administradores",
@@ -221,8 +221,8 @@ def portada(doc, meta, bloques):
         ("Dirigido a", meta["publico"]),
         ("Sistema", "CoffeeAndtea · tienda y gestión para cafetería"),
         ("Stack", "PHP 8.3 · PostgreSQL 18 · HTML, CSS y JavaScript"),
-        ("Versión", "1.0"),
-        ("Fecha", "25 de noviembre de 2026"),
+        ("Versión", "1.1"),
+        ("Fecha", "9 de diciembre de 2026"),
         ("Autor", "Kevin Santiago Vega Pérez"),
     ]
     for clave, valor in datos:

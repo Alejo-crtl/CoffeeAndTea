@@ -4,31 +4,33 @@ Marcar cada punto antes de publicar o entregar una versión.
 
 ## Código y configuración
 
-- [ ] `php -l` sin errores en todos los archivos PHP.
-- [ ] `composer test` (o `php tests/run.php`) en verde.
+- [ ] `php -l` sin errores en todos los archivos PHP (incluido `index.php` raíz).
+- [ ] `php tests/run.php` (`34/34`), `npx playwright test` (`39/39`) y `python tools/contraste.py` (`12/12`) en verde.
+- [ ] Flujo de integración continua `.github/workflows/ci.yml` en verde en GitHub Actions.
 - [ ] Sin credenciales en el código; revisar `grep` de contraseñas.
 - [ ] `.env` creado fuera de la entrega y con permisos restrictivos.
-- [ ] `APP_ENV=production` y `APP_DEBUG=false` en producción.
-- [ ] `APP_COOKIE_SECURE=true` con HTTPS.
+- [ ] `APP_ENV=production`, `APP_DEBUG=false` y `APP_ANEXOS_PUBLICOS=false` en producción.
+- [ ] `APP_COOKIE_SECURE=true` con HTTPS (habilita HSTS).
 - [ ] `APP_BASE_URL` apunta a la URL real.
 - [ ] Zona horaria `America/Bogota`.
 
 ## Base de datos
 
-- [ ] `db/schema.sql` ejecuta sin errores en base vacía.
+- [ ] `db/schema.sql` ejecuta sin errores en base vacía y coincide SHA-256 con `anexos/script_bd.sql`.
 - [ ] `db/seed-demo.sql` es solo para demo/QA y no se carga en producción.
-- [ ] Migración probada en copia y conciliada con el origen.
+- [ ] Migraciones `001` a `006` (incluida `verificacion_correo`) probadas en copia y conciliadas con el origen.
 - [ ] Respaldo de la base original antes de migrar.
-- [ ] Índices y restricciones presentes (caja única, stock ≥ 0, códigos únicos).
+- [ ] Índices y restricciones presentes (28 índices: caja única, pago confirmado único, correos case-insensitive, stock ≥ 0).
 - [ ] Secuencias ajustadas tras migrar (`setval`).
 
 ## Seguridad
 
 - [ ] RBAC verificado para visitante, CLIENTE, ENCARGADO y ADMIN.
-- [ ] CSRF activo en todos los POST.
-- [ ] Sesiones expiran por inactividad y por cambio de contraseña.
-- [ ] Recuperación de contraseña con token de un solo uso.
-- [ ] Sin listado de directorios ni acceso a `app/`, `db/` o `storage/` desde el navegador.
+- [ ] CSRF activo en todos los POST (incluido `logout.php`).
+- [ ] `Content-Security-Policy` estricta activa (`script-src 'self'; style-src 'self'`, sin inline JS/CSS).
+- [ ] Sesiones expiran por inactividad y por cambio de contraseña (`session_version`).
+- [ ] Recuperación de contraseña y verificación de correo (`verificar-cuenta.php`) con tokens hasheados de un solo uso.
+- [ ] Sin listado de directorios ni acceso a `app/`, `db/` o `storage/` desde el navegador (`.htaccess` en raíz y `public/`).
 - [ ] HTTPS y cabeceras de seguridad activas.
 - [ ] Datos personales y logs no incluidos en la entrega.
 

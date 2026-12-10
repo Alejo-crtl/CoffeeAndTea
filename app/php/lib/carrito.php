@@ -146,6 +146,7 @@ function carritoDetallado(PDO $conn): array
             'nombre'             => (string) $producto['nombre'],
             'descripcion'        => (string) ($producto['descripcion'] ?? ''),
             'categoria'          => (string) $producto['categoria'],
+            'unidades_medida'    => trim((string) ($producto['unidades_medida'] ?? 'unidades')) ?: 'unidades',
             'precio'             => $precio,
             'cantidad'           => $cantidad,
             'stock'              => $stock,

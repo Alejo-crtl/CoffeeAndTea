@@ -20,8 +20,10 @@ Paquete de aseguramiento de calidad del sistema de tienda y gestión **CoffeeAnd
 ## Resultados actuales
 
 - **55/55 casos aprobados.**
-- **15/15 pruebas PHP** (`php tests\run.php`).
-- **34/34 pruebas E2E** (`npx playwright test`), con perfiles de 320 y 390 px.
+- **34/34 pruebas PHP** (`php tests\run.php`).
+- **39/39 pruebas E2E** (`npx playwright test`), con perfiles de 320 y 390 px, imágenes con fondo difuminado y CSP estricta.
+- **12/12 pares de contraste WCAG 2.1 AA** (`python tools\contraste.py`).
+- **Integración continua (CI)**: `.github/workflows/ci.yml` en PHP 8.3 + PostgreSQL 17.
 - Informe completo: `qa/07-informe-resultados.md`.
 
 ## Requisitos previos

@@ -97,7 +97,7 @@ cabeceraHtml('Carrito | CoffeeAndtea', 'carrito');
                             <tr>
                                 <td>
                                     <strong><?= h($item['nombre']) ?></strong>
-                                    <span class="texto-suave"><?= h($item['categoria']) ?></span>
+                                    <span class="texto-suave"><?= h($item['categoria']) ?> · <?= h($item['unidades_medida']) ?></span>
                                 </td>
                                 <td><?= h(moneda($item['precio'])) ?></td>
                                 <td>

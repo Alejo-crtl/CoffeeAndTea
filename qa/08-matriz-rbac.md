@@ -13,14 +13,17 @@ El visitante es anónimo y **no** existe como rol en la base.
 
 | Página | Visitante | CLIENTE | ENCARGADO | ADMIN |
 |---|---|---|---|---|
-| `index.php` (tienda, solo consulta para staff) | ✅ | ✅ | ✅ | ✅ |
+| `index.php` (raíz → redirige seguro a `public/index.php`) | ✅ | ✅ | ✅ | ✅ |
+| `public/index.php` (tienda, solo consulta para staff) | ✅ | ✅ | ✅ | ✅ |
 | `carrito.php` | ✅ | ✅ | ❌ | ❌ |
 | `checkout.php` | ✅ | ✅ | ❌ | ❌ |
 | `pedidos-invitado.php` | ✅ | ✅ | ❌ | ❌ |
 | `pedido.php` (código + token) | ✅ | ✅ | ✅ | ✅ |
-| `login.php`, `registro.php`, `recuperar.php`, `restablecer.php` | ✅ | ❌ (redirige) | ❌ | ❌ |
+| `login.php`, `registro.php`, `verificar-cuenta.php`, `recuperar.php`, `restablecer.php` | ✅ | ❌ (redirige) | ❌ | ❌ |
+| `logout.php` (`POST` + CSRF) | ❌ (redirige) | ✅ | ✅ | ✅ |
 | `privacidad.php`, `politica-cancelacion.php`, `manual.php`, `video.php` | ✅ | ✅ | ✅ | ✅ |
-| `anexos.php`, `descargar-anexo.php`, `descargar-manual.php` | ✅ | ✅ | ✅ | ✅ |
+| `anexos.php`, `descargar-anexo.php` (`APP_ANEXOS_PUBLICOS=false` en prod restringe a staff) | ✅* | ✅* | ✅ | ✅ |
+| `descargar-manual.php` | ✅ | ✅ | ✅ | ✅ |
 | `cuenta.php` | ❌ | ✅ | ❌ | ❌ |
 | `cambiar-password.php` | ❌ | ✅ | ✅ | ✅ |
 | `gestion.php` | ❌ | ❌ | ✅ | ✅ |

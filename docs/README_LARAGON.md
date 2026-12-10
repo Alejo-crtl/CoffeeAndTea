@@ -33,7 +33,10 @@ C:\laragon\www\CoffeeAndtea_Entrega
 ```
 
 La raíz contiene `public/`, `app/`, `db/`, `docs/`, `tests/`, etc.
-**No publiques la raíz completa**: el docroot debe ser `public/`.
+**No publiques la raíz completa en producción**: el docroot recomendado es `public/`.
+Como respaldo en entornos locales sin vhost dedicado (por ejemplo `http://localhost/CoffeeAndtea/`),
+la raíz incluye un `index.php` que redirige de forma segura a `public/index.php` y un
+`.htaccess` que bloquea carpetas internas y archivos sensibles.
 
 ---
 
@@ -228,4 +231,4 @@ Los respaldos no se incluyen en la entrega.
 
 ---
 
-*Actualizado: 8 de noviembre de 2026.*
+*Actualizado: 9 de diciembre de 2026.*

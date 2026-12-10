@@ -23,7 +23,7 @@ function manualActual(): array
             'eyebrow'      => 'Guía técnica del sistema',
             'descripcion'  => 'Operación diaria, administración, instalación, base de datos, seguridad y despliegue.',
             'descarga'     => 'manual-tecnico-coffeeandtea.md',
-            'descarga_docx' => 'Manual_Tecnico_CoffeeAndTea_v1.0.docx',
+            'descarga_docx' => 'Manual_Tecnico_CoffeeAndTea_v1.1.docx',
             'etiqueta'     => 'Manual técnico',
         ];
     }
@@ -35,7 +35,7 @@ function manualActual(): array
         'eyebrow'      => 'Guía para clientes',
         'descripcion'  => 'Aprende a pedir, pagar en el mostrador, recoger tu pedido y consultar su estado.',
         'descarga'     => 'manual-usuario-coffeeandtea.md',
-        'descarga_docx' => 'Manual_Usuario_CoffeeAndTea_v1.0.docx',
+        'descarga_docx' => 'Manual_Usuario_CoffeeAndTea_v1.1.docx',
         'etiqueta'     => 'Manual',
     ];
 }

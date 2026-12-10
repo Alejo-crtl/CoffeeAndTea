@@ -2,7 +2,7 @@ import { chromium } from '@playwright/test';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
-const BASE = 'http://coffeeandtea.test';
+const BASE = (process.env.CAPTURAS_BASE_URL || process.env.E2E_BASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
 const OUT = 'tools/_capturas';
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });

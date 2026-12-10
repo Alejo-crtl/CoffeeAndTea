@@ -4,7 +4,7 @@ Requisito → implementación → prueba. Estados: **Aprobado**, **Pendiente**, 
 
 | ID | Requisito | Implementación | Casos | Estado |
 |---|---|---|---|---|
-| RF-AUT-01 | Registro de clientes con consentimiento | `public/registro.php`, `app/php/lib/cuenta.php` | CP-001, CP-002 | Aprobado |
+| RF-AUT-01 | Registro de clientes con consentimiento y verificación por correo | `public/registro.php`, `public/verificar-cuenta.php`, `app/php/lib/cuenta.php` | CP-001, CP-002, `SeguridadFlujosTest` | Aprobado |
 | RF-AUT-02 | Inicio de sesión seguro | `app/php/lib/auth.php`, `public/login.php` | CP-003, CP-004 | Aprobado |
 | RF-AUT-03 | Límite de intentos | `autenticar()` en `auth.php` | CP-005 | Aprobado |
 | RF-AUT-04 | Recuperación por correo | `password_reset.php`, `correo.php` | CP-006, CP-007 | Aprobado (driver log) |
@@ -51,6 +51,6 @@ Requisito → implementación → prueba. Estados: **Aprobado**, **Pendiente**, 
 | RF-ADM-06 | Gestión de imágenes de producto | `public/admin.php`, `app/php/lib/imagenes.php` | CP-050, CP-051, CP-052, CP-053, CP-055 | Aprobado |
 | RF-REP-01 | Reportes con rango de fechas, clientes y exportación CSV | `public/reportes.php`, `sp_reporte_*` | CP-041 | Aprobado |
 | RF-MIG-01 | Migración fiel de datos | `db/migraciones/001_migracion_inicial.sql` | CP-042 | Aprobado |
-| RF-AUD-01 | Auditoría de acciones sensibles | `auditoria.php` | Transversal | Aprobado |
-| RF-SEG-01 | CSRF en formularios | `campoCsrf()`, `exigirCsrf()` | Transversal | Aprobado |
-| RF-SEG-02 | Cookies y sesión endurecidas | `bootstrap.php` | Transversal | Aprobado |
+| RF-AUD-01 | Auditoría de acciones sensibles | `auditoria.php` (`SAVEPOINT`) | Transversal, `SeguridadFlujosTest` | Aprobado |
+| RF-SEG-01 | CSRF en formularios (incluido `logout.php` por `POST`) | `campoCsrf()`, `exigirCsrf()`, `public/logout.php` | Transversal, `seguridad.spec.js` | Aprobado |
+| RF-SEG-02 | Cookies, sesión endurecidas y CSP estricta sin inline JS/CSS | `bootstrap.php`, `public/js/tienda.js`, `.htaccess` | Transversal, `seguridad.spec.js`, `SeguridadYConfigTest` | Aprobado |

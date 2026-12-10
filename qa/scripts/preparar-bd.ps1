@@ -1,7 +1,7 @@
-# ============================================================
+﻿# ============================================================
 #  CoffeeAndtea - Preparar entorno de QA
-#  Recrea la base coffeeandtea_qa con schema.sql + seed-demo.sql.
-#  NUNCA toca la base original CoffeeAndTea.
+#  Recrea una base *_qa o *_test con schema.sql + seed-demo.sql.
+#  NUNCA toca la base de producción CoffeeAndTea.
 #
 #  Uso:
 #    $env:PGPASSWORD='tu_clave'
@@ -17,16 +17,24 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $raiz = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$psql = Join-Path $PgBin 'psql.exe'
 
+$psql = Join-Path $PgBin 'psql.exe'
 if (-not (Test-Path $psql)) {
-    throw "No se encontro psql.exe en $psql. Ajusta el parametro -PgBin."
+    $cmd = Get-Command psql -ErrorAction SilentlyContinue
+    if ($cmd) {
+        $psql = $cmd.Source
+    } else {
+        throw "No se encontro psql.exe en $PgBin ni en PATH. Ajusta el parametro -PgBin."
+    }
 }
 if (-not $env:PGPASSWORD) {
     throw 'Define $env:PGPASSWORD antes de ejecutar este script.'
 }
 if ($DbName -notmatch '^[a-z0-9_]+$') {
     throw "Nombre de base no valido: $DbName (solo minusculas, numeros y guion bajo)."
+}
+if ($DbName -notmatch '(_qa|_test)$') {
+    throw "ABORTADO: este script solo puede recrear bases que terminen en _qa o _test (recibido: $DbName)."
 }
 
 Write-Host "[1/3] Eliminando base $DbName si existe..."
