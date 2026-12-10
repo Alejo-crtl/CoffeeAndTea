@@ -13,14 +13,18 @@ Todos los cambios relevantes del proyecto **CoffeeAndtea** se documentan en este
 
 ### Interfaz y experiencia
 - Las tarjetas de productos en la tienda (`public/index.php`) y la vista previa en administración (`public/admin.php`) muestran la imagen completa sin recorte (`object-fit: contain`) sobre la fotografía original difuminada (`object-fit: cover` + `blur`) dentro del marco `3:2`.
+- Se muestran explícitamente las unidades de medida (`unidades_medida`) en el catálogo (`public/index.php`), carrito (`public/carrito.php`, `app/php/lib/carrito.php`) y checkout (`public/checkout.php`) para evitar ambigüedad en stock y presentaciones (ej. `bolsas (250g)`, `tazas`, `vasos`, `paquetes (x3)`).
+- Se agregó la fotografía `public/media/productos/taza-ceramica.jpg` y se actualizó `db/asignar-imagenes.sql` para cubrir todos los productos del catálogo.
 - Se depuraron más de 850 líneas de CSS heredado no utilizado en `public/css/app.css`.
 
-### Estructura de raíz y buenas prácticas
+### Estructura de raíz, documentación y buenas prácticas
 - Se agregó `index.php` en la raíz del proyecto como punto de entrada seguro hacia `public/index.php` sin romper rutas ni cadenas de conexión.
 - Se agregaron `.htaccess` de defensa en profundidad en la raíz, `SECURITY.md`, `CHANGELOG.md`, `public/robots.txt` y flujo de integración continua en `.github/workflows/ci.yml`.
+- Se actualizaron `Diagrama_MER_CoffeeAndTea_v1.4.drawio` (15 tablas, 19 FK, 28 índices), los 4 anexos Word (`MER v1.4`, `SRS v1.4`, `PAC v1.3`, `Log v1.3`), los manuales Markdown/Word `v1.1`, las 25 capturas reales y `ESTANDAR.md` / `.editorconfig` (alineados a PostgreSQL 18 + PDO + flujo `main`).
+- Se eliminaron archivos redundantes o duplicados (`docs/img/`, `ENTREGA_VERSION_FINAL.md`, `docs/LEEME.txt` y carpeta vacía `qa/datos/`) y se endurecieron `qa/scripts/preparar-bd.ps1` (bloqueo contra bases no `_qa`/`_test`) y `scripts/iniciar.bat` (detección automática de PHP 8.x).
 
 ### Pruebas
-- Cobertura ampliada a **33 pruebas PHP** (unitarias e integración) y **39 pruebas E2E Playwright** (escritorio, móvil 320 px, móvil 390 px, imágenes y CSP estricta).
+- Cobertura ampliada a **34 pruebas PHP** (unitarias, integración e integridad documental) y **39 pruebas E2E Playwright** (escritorio, móvil 320 px, móvil 390 px, imágenes y CSP estricta).
 
 ## [1.0.0] - 2026-11-25
 

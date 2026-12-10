@@ -12,7 +12,7 @@ stock, usuarios y reportes.
 - Beimar Alejandro Rocha Suarez ([@Alejo-crtl](https://github.com/Alejo-crtl))
 - Juan José Narvaez Gonzalez ([@uanjosenarvaezgonzalez9](https://github.com/uanjosenarvaezgonzalez9-ai))
 
-![Tienda CoffeeAndtea](docs/img/tienda.jpg)
+![Tienda CoffeeAndtea](public/media/capturas/tienda.jpg)
 
 > **Solo recogida.** No hay domicilios. El pago se realiza en el mostrador en
 > efectivo o con tarjeta; el datáfono es externo y el sistema solo guarda la
@@ -80,9 +80,9 @@ stock, usuarios y reportes.
 
 | Tienda | Administración |
 |---|---|
-| ![Catálogo de productos](docs/img/tienda.jpg) | ![Panel de administración](docs/img/admin.jpg) |
+| ![Catálogo de productos](public/media/capturas/tienda.jpg) | ![Panel de administración](public/media/capturas/admin-productos.jpg) |
 
-![Video de presentación](docs/img/video.jpg)
+![Video de presentación](public/media/capturas/video.jpg)
 
 ---
 
@@ -118,7 +118,7 @@ CoffeeAndTea/
 │  ├─ seed-demo.sql         Datos demo/QA (no usar en producción)
 │  ├─ asignar-imagenes.sql  Asigna fotos a productos existentes
 │  └─ migraciones/          Migraciones 001 a 006
-├─ docs/                    Manuales (md y Word), guía de Laragon y LEEME
+├─ docs/                    Manuales (md y Word) y guía de Laragon
 ├─ tools/                   Capturas, diagramas, contraste y generación de los manuales
 ├─ qa/                      Plan, casos, matriz RBAC e informe
 ├─ tests/                   Unitarias, integración y E2E
@@ -395,7 +395,7 @@ matriz RBAC, checklist de release e informe de resultados.
 ## Resultados
 
 - Casos QA: **55/55 aprobados**.
-- Pruebas PHP: **33/33 aprobadas** (unitarias e integración en PostgreSQL real).
+- Pruebas PHP: **34/34 aprobadas** (unitarias, integración e integridad documental en PostgreSQL real).
 - Pruebas E2E: **39/39 aprobadas** (escritorio, 320 px, 390 px, imágenes y CSP estricta).
 - Contraste WCAG: **12/12 pares conformes**.
 - Migración: 6 categorías, 11 clientes, 15 productos, 12 pedidos y 22 detalles (migraciones `001` a `006`).
@@ -511,14 +511,16 @@ Solo existen si se cargó `db/seed-demo.sql`. **No usarlas en producción.**
 - [`docs/word/`](docs/word) — los mismos manuales en Word, con portada, índice, numeración y capturas.
 - La página **Manual** permite descargar el documento del rol en Word o Markdown.
 - [`docs/README_LARAGON.md`](docs/README_LARAGON.md) — instalación con Laragon.
-- [`docs/LEEME.txt`](docs/LEEME.txt) — inicio rápido en texto plano.
-- [`db/migraciones/README.md`](db/migraciones/README.md) — migración de datos.
+- [`db/migraciones/README.md`](db/migraciones/README.md) — migraciones `001` a `006`.
 - [`qa/07-informe-resultados.md`](qa/07-informe-resultados.md) — resultados de QA.
-- [`anexos/SRS_CoffeeAndTea_v1.3.docx`](anexos/SRS_CoffeeAndTea_v1.3.docx) — especificación de requisitos.
-- [`anexos/PAC_Plan_Aseguramiento_Calidad_Coffeeandtea_v1.2.docx`](anexos/PAC_Plan_Aseguramiento_Calidad_Coffeeandtea_v1.2.docx) — plan de aseguramiento de calidad.
-- [`anexos/Documentacion_MER_CoffeeAndTea_v1.3.docx`](anexos/Documentacion_MER_CoffeeAndTea_v1.3.docx) — modelo entidad-relación.
-- [`anexos/Diagrama_MER_CoffeeAndTea_v1.3.drawio`](anexos/Diagrama_MER_CoffeeAndTea_v1.3.drawio) — diagrama editable v1.3.
+- [`anexos/SRS_CoffeeAndTea_v1.4.docx`](anexos/SRS_CoffeeAndTea_v1.4.docx) — especificación de requisitos v1.4.
+- [`anexos/PAC_Plan_Aseguramiento_Calidad_Coffeeandtea_v1.3.docx`](anexos/PAC_Plan_Aseguramiento_Calidad_Coffeeandtea_v1.3.docx) — plan de aseguramiento de calidad v1.3.
+- [`anexos/Documentacion_MER_CoffeeAndTea_v1.4.docx`](anexos/Documentacion_MER_CoffeeAndTea_v1.4.docx) — modelo entidad-relación v1.4 (15 tablas, 28 índices).
+- [`anexos/Diagrama_MER_CoffeeAndTea_v1.4.drawio`](anexos/Diagrama_MER_CoffeeAndTea_v1.4.drawio) — diagrama editable v1.4.
+- [`anexos/Log_Errores_Sugerencias_Coffeeandtea_v1.3.docx`](anexos/Log_Errores_Sugerencias_Coffeeandtea_v1.3.docx) — log de errores y sugerencias v1.3.
 - [`anexos/script_bd.sql`](anexos/script_bd.sql) — script de base de datos.
+- [`SECURITY.md`](SECURITY.md) — política de seguridad y despliegue.
+- [`CHANGELOG.md`](CHANGELOG.md) — historial de cambios.
 
 ---
 

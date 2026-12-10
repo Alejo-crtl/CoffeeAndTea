@@ -167,7 +167,7 @@ cabeceraHtml('Confirmar pedido | CoffeeAndtea', 'carrito');
         <ul class="lista-resumen">
             <?php foreach ($carrito['items'] as $item): ?>
                 <li>
-                    <span><?= (int) $item['cantidad'] ?> × <?= h($item['nombre']) ?></span>
+                    <span><?= (int) $item['cantidad'] ?> <?= h($item['unidades_medida']) ?> × <?= h($item['nombre']) ?></span>
                     <strong><?= h(moneda($item['subtotal'])) ?></strong>
                 </li>
             <?php endforeach; ?>

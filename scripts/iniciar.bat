@@ -10,17 +10,25 @@ set "RAIZ=%~dp0.."
 
 if not defined PHP (
     where php >nul 2>&1
-    if errorlevel 1 (
-        set "PHP=C:\laragon\bin\php\php-8.3.36-Win32-vs16-x64\php.exe"
-    ) else (
+    if not errorlevel 1 (
         set "PHP=php"
+    ) else (
+        for /d %%D in ("C:\laragon\bin\php\php-8.*") do (
+            if exist "%%~fD\php.exe" set "PHP=%%~fD\php.exe"
+        )
     )
+)
+
+if not defined PHP (
+    echo No se encontro PHP 8.x en PATH ni en C:\laragon\bin\php\.
+    echo Instala PHP 8.3+, agregalo al PATH o define la variable PHP con la ruta a php.exe.
+    pause
+    exit /b 1
 )
 
 if /I "%PHP%"=="php" goto :php_listo
 if not exist "%PHP%" (
-    echo No se encontro PHP.
-    echo Instala PHP, agregalo al PATH o define la variable PHP con la ruta a php.exe.
+    echo No se encontro PHP en: %PHP%
     pause
     exit /b 1
 )

@@ -57,37 +57,37 @@ const arquitectura = `<!doctype html><html lang="es"><head><meta charset="utf-8"
     <div class="caja">
       <div class="et">1 · Cliente</div>
       <div class="tt">Navegador</div>
-      <div class="dd">HTML, CSS y JavaScript. Formularios con token CSRF.</div>
+      <div class="dd">HTML, CSS y JS externos. CSP estricta y formularios con token CSRF.</div>
     </div>
     <div class="flecha">→</div>
     <div class="caja">
       <div class="et">2 · Presentación</div>
       <div class="tt">Apache · public/*.php</div>
-      <div class="dd">Un archivo por página: tienda, carrito, gestión, admin, anexos.</div>
+      <div class="dd">Entrada raíz (index.php) → public/: tienda, carrito, gestión, admin, anexos.</div>
     </div>
     <div class="flecha">→</div>
     <div class="caja">
       <div class="et">3 · Núcleo</div>
       <div class="tt">bootstrap.php</div>
-      <div class="dd">Carga .env, sesión, cabeceras, CSRF y la conexión PDO.</div>
+      <div class="dd">Carga .env, sesión, cabeceras CSP, CSRF y la conexión PDO.</div>
     </div>
     <div class="flecha">→</div>
     <div class="caja">
       <div class="et">4 · Lógica</div>
       <div class="tt">app/php/lib/*.php</div>
-      <div class="dd">auth, pedidos, caja, stock, imágenes, auditoría y reportes.</div>
+      <div class="dd">auth, pedidos, carrito, caja, stock, imágenes, auditoría y reportes.</div>
     </div>
     <div class="flecha">→</div>
     <div class="caja">
       <div class="et">5 · Datos</div>
       <div class="tt">PostgreSQL 18</div>
-      <div class="dd">14 tablas, 19 relaciones FK, triggers y procedimientos.</div>
+      <div class="dd">15 tablas, 19 relaciones FK, 28 índices, triggers y procedimientos.</div>
     </div>
   </div>
   <div class="pie">
     <div><b>Vistas compartidas:</b> app/php/vistas/plantilla.php y panel_pedido.php</div>
-    <div><b>Configuración:</b> .env (fuera de public/) y storage/ para logs</div>
-    <div><b>Seguridad:</b> sesión versionada, bcrypt, CSRF y RBAC por rol</div>
+    <div><b>Configuración:</b> .env (fuera de public/), .htaccess raíz y storage/ para logs</div>
+    <div><b>Seguridad:</b> CSP estricta, sesión versionada, Argon2id/bcrypt, CSRF y RBAC</div>
   </div>
 </body></html>`;
 

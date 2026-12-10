@@ -211,12 +211,13 @@ cabeceraHtml('CoffeeAndtea | Pide y recoge en tienda', 'tienda');
                             <p class="producto-descripcion"><?= h((string) $producto['descripcion']) ?></p>
                         <?php endif; ?>
                         <div class="producto-pie">
+                            <?php $unidad = trim((string) ($producto['unidades_medida'] ?? 'unidades')) ?: 'unidades'; ?>
                             <p class="producto-precio"><?= h(moneda((float) $producto['precio'])) ?></p>
                             <p class="producto-stock">
                                 <?php if ($agotado): ?>
                                     Agotado
                                 <?php else: ?>
-                                    <?= $stock ?> disponibles
+                                    <?= $stock ?> <?= h($unidad) ?> disponibles
                                     <?php if (!empty($producto['tiempo_preparacion_min'])): ?>
                                         · ~<?= (int) $producto['tiempo_preparacion_min'] ?> min
                                     <?php endif; ?>

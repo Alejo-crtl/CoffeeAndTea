@@ -34,6 +34,7 @@ SET imagen_url = CASE lower(trim(nombre))
     WHEN 'sándwich de pollo'       THEN 'media/productos/sandwich-pollo.jpg'
     WHEN 'ensalada césar'          THEN 'media/productos/ensalada-cesar.jpg'
     WHEN 'café en grano colombia'  THEN 'media/productos/cafe-en-grano.jpg'
+    WHEN 'taza cerámica logo'      THEN 'media/productos/taza-ceramica.jpg'
     ELSE imagen_url
 END
 WHERE lower(trim(nombre)) IN (
@@ -41,7 +42,7 @@ WHERE lower(trim(nombre)) IN (
     'té negro', 'té verde', 'frappé de café', 'frappé de moca', 'jugo natural',
     'croissant', 'pan de queso', 'galleta integral', 'galletas de avena',
     'torta de chocolate', 'combo café y croissant', 'sándwich de pollo',
-    'ensalada césar', 'café en grano colombia'
+    'ensalada césar', 'café en grano colombia', 'taza cerámica logo'
 );
 
 COMMIT;
