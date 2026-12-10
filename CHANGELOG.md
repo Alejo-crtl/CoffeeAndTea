@@ -13,6 +13,8 @@ Todos los cambios relevantes del proyecto **CoffeeAndtea** se documentan en este
 
 ### Interfaz y experiencia
 - Las tarjetas de productos en la tienda (`public/index.php`) y la vista previa en administración (`public/admin.php`) muestran la imagen completa sin recorte (`object-fit: contain`) sobre la fotografía original difuminada (`object-fit: cover` + `blur`) dentro del marco `3:2`.
+- Se muestran explícitamente las unidades de medida (`unidades_medida`) en el catálogo (`public/index.php`), carrito (`public/carrito.php`, `app/php/lib/carrito.php`) y checkout (`public/checkout.php`) para evitar ambigüedad en stock y presentaciones (ej. `bolsas (250g)`, `tazas`, `vasos`, `paquetes (x3)`).
+- Se agregó la fotografía `public/media/productos/taza-ceramica.jpg` y se actualizó `db/asignar-imagenes.sql` para cubrir todos los productos del catálogo.
 - Se depuraron más de 850 líneas de CSS heredado no utilizado en `public/css/app.css`.
 
 ### Estructura de raíz, documentación y buenas prácticas
